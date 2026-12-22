@@ -20,7 +20,7 @@ This puts a cache in front of the reference [fetch server](https://github.com/mo
 It needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
-curl -o toolmemo.json https://raw.githubusercontent.com/aryanvvemuri/toolmemo/main/examples/fetch.json
+curl -fsSL -o toolmemo.json https://raw.githubusercontent.com/aryanvvemuri/toolmemo/main/examples/fetch.json
 claude mcp add toolmemo -- uvx --from git+https://github.com/aryanvvemuri/toolmemo toolmemo --config "$PWD/toolmemo.json"
 ```
 
@@ -73,10 +73,12 @@ Matching free text by meaning needs an embedding model, and therefore torch, so 
 Without it, free text must match exactly, apart from case and spacing.
 
 ```bash
-uvx --from "toolmemo[semantic] @ git+https://github.com/aryanvvemuri/toolmemo" toolmemo --config toolmemo.json
+uvx --from "toolmemo[semantic] @ git+https://github.com/aryanvvemuri/toolmemo" toolmemo --version
 ```
 
-Then name the free-text arguments in the tool's policy. All the others must still match:
+Run that once before adding it to a client: it downloads torch, which can outlast the client's startup
+timeout. Then use the same `--from` value in your client config, and name the free-text
+arguments in the tool's policy. All the others must still match:
 
 ```json
 "browser_lookup": {"cache": true, "ttl_seconds": 600, "semantic_args": ["query"]}
@@ -150,6 +152,12 @@ once, before the server accepts connections.
 You tell it. A write tool's `invalidates` tags clear matching entries after it succeeds; nothing is
 detected automatically. Changes made outside toolmemo stay invisible until the TTL expires, so
 choose TTLs you can live with.
+
+**Does it cache errors, secrets or personal data?**
+Results a tool marks as errors are never cached. Anything else from a tool you mark `"cache": true` is,
+including a "please log in" page returned as a normal result. By default all callers share cached
+results, and SQLite storage isn't encrypted. Don't cache tools that return secrets, and read
+[sensitive results](docs/configuration.md#sensitive-results) before caching per-user data.
 
 **Can it still return a wrong answer?**
 It is designed to prevent stale and false-positive hits, but it can't rule them out. If the detail

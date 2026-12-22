@@ -43,6 +43,17 @@ repo root. Every field is defined in [`toolmemo/proxy_config.py`](../toolmemo/pr
 Cache only tools whose result depends on nothing but their arguments. A tool that changes state, such
 as a browser's `navigate`, is not safe to cache.
 
+## Sensitive results
+
+- **Sharing.** With the default `scope: "shared"`, everyone using the same toolmemo process or SQLite
+  file can be served the same cached result. For tools that return per-user data, leave caching off or
+  set `scope: "caller"`. Over HTTP that is a security boundary only with
+  [named tokens](#http-and-security).
+- **Storage.** Arguments and results are stored unencrypted, in memory or in the SQLite file.
+- **Errors.** Results marked `isError` are never cached. An error returned as a normal result, such as a
+  login page, is cached until its TTL expires.
+- **Secrets.** Don't cache tools that return credentials or tokens.
+
 ## Servers
 
 | Field | Meaning |
