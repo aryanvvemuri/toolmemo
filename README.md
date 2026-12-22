@@ -21,7 +21,7 @@ It needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
 curl -fsSL -o toolmemo.json https://raw.githubusercontent.com/aryanvvemuri/toolmemo/main/examples/fetch.json
-claude mcp add toolmemo -- uvx --from git+https://github.com/aryanvvemuri/toolmemo toolmemo --config "$PWD/toolmemo.json"
+claude mcp add toolmemo -- uvx toolmemo --config "$PWD/toolmemo.json"
 ```
 
 To use your own servers, move their entries from your client's `mcpServers` block into
@@ -52,7 +52,7 @@ Use the absolute path to your `toolmemo.json`.
   "mcpServers": {
     "toolmemo": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/aryanvvemuri/toolmemo", "toolmemo", "--config", "/path/to/toolmemo.json"]
+      "args": ["toolmemo", "--config", "/path/to/toolmemo.json"]
     }
   }
 }
@@ -63,7 +63,7 @@ Use the absolute path to your `toolmemo.json`.
 ```toml
 [mcp_servers.toolmemo]
 command = "uvx"
-args = ["--from", "git+https://github.com/aryanvvemuri/toolmemo", "toolmemo", "--config", "/path/to/toolmemo.json"]
+args = ["toolmemo", "--config", "/path/to/toolmemo.json"]
 startup_timeout_sec = 60  # the first run downloads packages
 ```
 
@@ -73,7 +73,7 @@ Matching free text by meaning needs an embedding model, and therefore torch, so 
 Without it, free text must match exactly, apart from case and spacing.
 
 ```bash
-uvx --from "toolmemo[semantic] @ git+https://github.com/aryanvvemuri/toolmemo" toolmemo --version
+uvx --from "toolmemo[semantic]" toolmemo --version
 ```
 
 Run that once before adding it to a client: it downloads torch, which can outlast the client's startup
@@ -131,7 +131,7 @@ Yes, when they share one toolmemo process. A stdio client starts its own process
 agents run one HTTP server and point every client at `http://127.0.0.1:8000/mcp`:
 
 ```bash
-uvx --from git+https://github.com/aryanvvemuri/toolmemo toolmemo --config toolmemo.json --transport http
+uvx toolmemo --config toolmemo.json --transport http
 ```
 
 Separate stdio processes can share cached results through SQLite (in WAL mode), but not calls in
