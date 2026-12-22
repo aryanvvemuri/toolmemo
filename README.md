@@ -10,7 +10,7 @@ answers today's question with yesterday's data. toolmemo reuses a result only wh
 arguments (dates, IDs, places) match exactly. Similarity only decides whether the free text is a
 paraphrase.
 
-![Five concurrent calls become one upstream execution, a paraphrase hits the cache, and a query for a different date misses](docs/demo.gif)
+![Five concurrent calls become one upstream execution, a paraphrase hits the cache, and a query for a different date misses](https://raw.githubusercontent.com/aryanvvemuri/toolmemo/main/docs/demo.gif)
 
 <sub>Recorded from a real run against a mock upstream with a 3 s injected delay: `python scripts/demo_clip.py`.</sub>
 
@@ -99,9 +99,9 @@ The matching figures come from 60 hand-written pairs: 20 paraphrases, 20 near-mi
 dates, IDs and entities, and 20 unrelated. The 0.75 threshold was chosen on those same pairs, so
 treat them as a calibration, not an independent benchmark.
 
-Reports: [real pages](docs/benchmark_real_report.md) · [mock upstream](docs/benchmark_report.md) ·
-[matching, with every near-miss pair](docs/calibration_report.md) · [startup and memory](docs/footprint_report.md).
-[Reproduce them](#development) with one command each.
+Reports: [real pages](https://github.com/aryanvvemuri/toolmemo/blob/main/docs/benchmark_real_report.md) · [mock upstream](https://github.com/aryanvvemuri/toolmemo/blob/main/docs/benchmark_report.md) ·
+[matching, with every near-miss pair](https://github.com/aryanvvemuri/toolmemo/blob/main/docs/calibration_report.md) · [startup and memory](https://github.com/aryanvvemuri/toolmemo/blob/main/docs/footprint_report.md).
+[Reproduce them](https://github.com/aryanvvemuri/toolmemo#development) with one command each.
 
 ## How it works
 
@@ -118,7 +118,7 @@ agents ── stdio / HTTP ──▶ toolmemo ──▶ your MCP servers
 - **Single-flight:** identical calls in progress share one execution.
 - **Fail-open:** if the cache breaks, calls go straight to the upstream.
 
-More in [how it works](docs/how-it-works.md) and the [configuration reference](docs/configuration.md).
+More in [how it works](https://github.com/aryanvvemuri/toolmemo/blob/main/docs/how-it-works.md) and the [configuration reference](https://github.com/aryanvvemuri/toolmemo/blob/main/docs/configuration.md).
 
 ## Questions
 
@@ -157,12 +157,12 @@ choose TTLs you can live with.
 Results a tool marks as errors are never cached. Anything else from a tool you mark `"cache": true` is,
 including a "please log in" page returned as a normal result. By default all callers share cached
 results, and SQLite storage isn't encrypted. Don't cache tools that return secrets, and read
-[sensitive results](docs/configuration.md#sensitive-results) before caching per-user data.
+[sensitive results](https://github.com/aryanvvemuri/toolmemo/blob/main/docs/configuration.md#sensitive-results) before caching per-user data.
 
 **Can it still return a wrong answer?**
 It is designed to prevent stale and false-positive hits, but it can't rule them out. If the detail
 that matters appears only in free text, only similarity protects you. Leave that argument out of
-`semantic_args`. See [what can go wrong](docs/how-it-works.md#what-can-go-wrong).
+`semantic_args`. See [what can go wrong](https://github.com/aryanvvemuri/toolmemo/blob/main/docs/how-it-works.md#what-can-go-wrong).
 
 ## Development
 
@@ -190,3 +190,5 @@ Found a call that hits when it should miss?
 useful reports.
 
 MIT licensed.
+
+<!-- mcp-name: io.github.aryanvvemuri/toolmemo -->

@@ -138,3 +138,16 @@ def test_docs_have_no_stale_project_claims():
         assert not re.search(r"axiom|grokbot|ngrok|requirements\.txt|Tool-Memoization-Layer", text, re.I), page
         for target in re.findall(r"\]\((?!https?:|#)([^)#]+)", text):
             assert os.path.exists(os.path.join(os.path.dirname(page), target)), (page, target)
+
+
+def test_readme_links_work_on_pypi():
+    # PyPI shows this README without the repo around it, so links must be absolute.
+    readme = read(README)
+    assert not re.findall(r"\]\((?!https?:)[^)]+\)", readme)
+    ours = r"https://(?:github\.com/aryanvvemuri/toolmemo/blob|raw\.githubusercontent\.com/aryanvvemuri/toolmemo)/main/([^)#\s]+)"
+    targets = re.findall(ours, readme)
+    assert targets
+    for target in targets:
+        assert os.path.exists(os.path.join(REPO, target)), target
+    # The MCP registry looks for this marker to confirm who owns the PyPI package.
+    assert "<!-- mcp-name: io.github.aryanvvemuri/toolmemo -->" in readme

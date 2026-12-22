@@ -1,0 +1,60 @@
+name: Publish to PyPI
+
+# Publishing a GitHub release uploads that version to PyPI through trusted publishing, so no
+# token is stored here. A manual run builds and tests the package without uploading it.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Check that the tag matches the package version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(python -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('toolmemo/__init__.py').read()).group(1))")
+          if [ "$TAG" != "v$version" ]; then echo "tag $TAG does not match version $version"; exit 1; fi
+      - name: Build
+        run: |
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+      - name: Run the CLI from both the wheel and the sdist
+        run: |
+          for dist in "$PWD"/dist/*; do
+            python -m venv "$RUNNER_TEMP/venv" --clear
+            "$RUNNER_TEMP/venv/bin/pip" install --quiet "$dist"
+            (cd "$RUNNER_TEMP" && venv/bin/toolmemo --version)
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/toolmemo/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
