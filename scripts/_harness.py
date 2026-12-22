@@ -135,3 +135,9 @@ async def timed_call(client: Client, tool: str, args: Dict[str, Any]):
     t0 = time.perf_counter()
     r = await client.call_tool(tool, args)
     return r, (time.perf_counter() - t0) * 1000.0
+
+
+def payload(result) -> dict:
+    """The tool's own result. Older mcp releases wrap it in {"result": ...}, 2.4 does not."""
+    sc = result.structured_content or {}
+    return sc.get("result", sc)

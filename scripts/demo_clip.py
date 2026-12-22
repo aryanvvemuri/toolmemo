@@ -18,7 +18,7 @@ from contextlib import AsyncExitStack
 
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
-from _harness import REPO, agent, cache_meta, execution_counts, http_proxy, make_config, timed_call, write_config  # noqa: E402
+from _harness import REPO, agent, cache_meta, execution_counts, http_proxy, make_config, payload, timed_call, write_config  # noqa: E402
 
 sys.path.insert(0, REPO)
 from toolmemo.embeddings import EmbeddingEngine  # noqa: E402
@@ -81,7 +81,7 @@ async def main() -> None:
             say(f"  similarity {near_miss:.2f} {DIM}- a similarity-only cache would answer with Sept 4{OFF}", 1.4)
             r, ms = await with_timer("upstream running", timed_call(
                 clients[2], "browser_lookup", {**BASE, "date": "2026-09-05", "query": Q_SEPT_5}))
-            assert cache_meta(r) is None and r.structured_content["result"]["date"] == "2026-09-05"
+            assert cache_meta(r) is None and payload(r)["date"] == "2026-09-05"
             assert (await execution_counts(clients[0]))["browser_lookup"] == 2
             say(f"  {YELLOW}{BOLD}MISS{OFF}  {DIM}the date argument differs -> fetched fresh Sept 5 data{OFF}", 3.0)
     finally:

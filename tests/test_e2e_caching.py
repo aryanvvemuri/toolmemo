@@ -227,7 +227,7 @@ async def test_mutating_tool_tombstones_tagged_entries_and_spares_unrelated_ones
         before = await executions(c, "browser_lookup")
         ra = await c.call_tool("browser_lookup", a)
         await c.call_tool("browser_lookup", b)
-        assert ra.structured_content["result"]["operator_notice"] is None
+        assert payload(ra)["operator_notice"] is None
         # Invalidate with differently formatted args: tag values are always normalized.
         up = await c.call_tool(
             "update_airspace_notice", {"location": f"  {loc_a.upper()} ", "date": "December 1, 2026", "status": "CLOSED"}

@@ -37,6 +37,7 @@ from _harness import (  # noqa: E402
     execution_counts,
     http_proxy,
     make_config,
+    payload,
     stdio_proxy_params,
     timed_call,
     write_config,
@@ -108,7 +109,7 @@ async def run(latency: float, n_concurrent: int) -> None:
                 r3, ms3 = await timed_call(c, "browser_lookup", {**BASE, "date": "2026-09-05", "query": Q_C})
                 print(f"  planner-bot: \"{Q_C}\" (date 2026-09-05)\n    -> {describe(r3, ms3)}")
                 check(cache_meta(r3) is None, "different date is a miss (state args hash differs)")
-                check((r3.structured_content or {}).get("result", {}).get("date") == "2026-09-05", "result is for Sept 5, not Sept 4")
+                check(payload(r3).get("date") == "2026-09-05", "result is for Sept 5, not Sept 4")
             c2 = await execution_counts(obs)
             check(c2.get("browser_lookup") == 2, f"upstream executed again (count={c2.get('browser_lookup')})")
 
@@ -120,7 +121,7 @@ async def run(latency: float, n_concurrent: int) -> None:
                 r4, ms4 = await timed_call(b, "browser_lookup", {**BASE, "date": "2026-09-04", "query": Q_B})
                 print(f"  ops-bot: repeat \"{Q_B}\"\n    -> {describe(r4, ms4)}")
                 check(cache_meta(r4) is None, "entry was invalidated: call forwarded to upstream")
-                notice = (r4.structured_content or {}).get("result", {}).get("operator_notice")
+                notice = payload(r4).get("operator_notice")
                 check(notice == "TFR lifted", f"fresh result reflects the update (operator_notice={notice!r})")
                 r5, ms5 = await timed_call(b, "browser_lookup", {**BASE, "date": "2026-09-04", "query": Q_A})
                 print(f"  ops-bot: \"{Q_A}\" again -> {describe(r5, ms5)}")
