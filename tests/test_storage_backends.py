@@ -7,10 +7,10 @@ import time
 
 import pytest
 
-from axiom.cache import AxiomCache
-from axiom.embeddings import BACKEND_FALLBACK, EmbeddingEngine, EmbeddingModelUnavailable
-from axiom.models import CacheRecord
-from axiom.storage import InMemoryStorage, SQLiteStorage
+from toolmemo.cache import ToolMemoCache
+from toolmemo.embeddings import BACKEND_FALLBACK, EmbeddingEngine, EmbeddingModelUnavailable
+from toolmemo.models import CacheRecord
+from toolmemo.storage import InMemoryStorage, SQLiteStorage
 
 
 @pytest.fixture(params=["memory", "sqlite"])
@@ -71,15 +71,15 @@ def test_max_records_evicts_least_recently_used_first(storage):
 
 
 def test_cache_enforces_max_records_on_write(storage):
-    cache = AxiomCache(storage=storage, embedding_engine=no_model_engine(), max_records=3)
+    cache = ToolMemoCache(storage=storage, embedding_engine=no_model_engine(), max_records=3)
     for i in range(10):
         cache.store("d", "t", {"i": i}, {"i": i}, 600)
     assert storage.count() == 3
 
 
 def test_cache_tombstoned_and_expired_records_are_not_served(storage):
-    cache = AxiomCache(storage=storage, embedding_engine=no_model_engine())
-    from axiom.compatibility import compute_arg_hash
+    cache = ToolMemoCache(storage=storage, embedding_engine=no_model_engine())
+    from toolmemo.compatibility import compute_arg_hash
 
     h = compute_arg_hash({"i": 1})
     cache.store("d", "t", {"i": 1}, {"v": 1}, 600, h, None, ["tag"])
@@ -166,7 +166,7 @@ def test_require_model_raises_when_unavailable():
 
 
 def test_fallback_semantic_matching_is_exact_after_normalization(storage):
-    cache = AxiomCache(storage=storage, embedding_engine=no_model_engine())
+    cache = ToolMemoCache(storage=storage, embedding_engine=no_model_engine())
     cache.store("d", "t", {}, {"v": 1}, 600, "h", "Find FAA restrictions")
     assert cache.lookup_key("d", "t", "h", "  find faa   RESTRICTIONS").hit
     assert not cache.lookup_key("d", "t", "h", "Are there FAA restrictions?").hit

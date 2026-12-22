@@ -1,7 +1,7 @@
-"""Configuration for the Axiom MCP proxy.
+"""Configuration for the toolmemo MCP proxy.
 
 The config file is JSON shaped like the familiar `mcpServers` block, with an optional
-per-upstream `tools` policy map and an optional top-level `axiom` settings block:
+per-upstream `tools` policy map and an optional top-level `toolmemo` settings block:
 
 {
   "mcpServers": {
@@ -19,7 +19,7 @@ per-upstream `tools` policy map and an optional top-level `axiom` settings block
     },
     "remote": {"url": "https://example.com/mcp", "headers": {"Authorization": "Bearer ..."}}
   },
-  "axiom": {"similarity_threshold": 0.75, "storage": "memory", "admin_tools": false}
+  "toolmemo": {"similarity_threshold": 0.75, "storage": "memory", "admin_tools": false}
 }
 
 Caching is opt-in: a tool is cached only if its policy says `"cache": true`, or if the
@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from axiom.config import (
+from toolmemo.config import (
     DEFAULT_MAX_RECORDS,
     DEFAULT_SIMILARITY_THRESHOLD,
     DEFAULT_SWEEP_INTERVAL_SECONDS,
@@ -92,27 +92,27 @@ class UpstreamConfig(BaseModel):
         return self
 
 
-class AxiomSettings(BaseModel):
+class ToolMemoSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD
     storage: Literal["memory", "sqlite"] = "memory"
-    sqlite_path: str = "axiom.db"
+    sqlite_path: str = "toolmemo.db"
     max_records: int = DEFAULT_MAX_RECORDS
     sweep_interval_seconds: float = DEFAULT_SWEEP_INTERVAL_SECONDS
     tombstone_grace_seconds: float = DEFAULT_TOMBSTONE_GRACE_SECONDS
     default_ttl_seconds: int = 3600
     admin_tools: bool = False
-    """Expose `axiom_stats` and `axiom_invalidate` as MCP tools."""
+    """Expose `toolmemo_stats` and `toolmemo_invalidate` as MCP tools."""
     annotate_hits: bool = True
-    """Add `_meta["axiom/cache"]` (hit, similarity, age) to results served from cache."""
+    """Add `_meta["toolmemo/cache"]` (hit, similarity, age) to results served from cache."""
 
 
 class ProxyConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     mcp_servers: Dict[str, UpstreamConfig] = Field(alias="mcpServers")
-    axiom: AxiomSettings = Field(default_factory=AxiomSettings)
+    toolmemo: ToolMemoSettings = Field(default_factory=ToolMemoSettings)
 
     @model_validator(mode="after")
     def _names(self) -> "ProxyConfig":
@@ -125,9 +125,9 @@ class ProxyConfig(BaseModel):
 
 
 def load_config(path: Optional[str] = None) -> ProxyConfig:
-    path = path or os.getenv("AXIOM_CONFIG")
+    path = path or os.getenv("TOOLMEMO_CONFIG")
     if not path:
-        raise ValueError("no config file given: pass --config or set AXIOM_CONFIG")
+        raise ValueError("no config file given: pass --config or set TOOLMEMO_CONFIG")
     with open(path) as f:
         data: Any = json.load(f)
     return ProxyConfig.model_validate(data)

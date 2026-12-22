@@ -26,7 +26,7 @@ def proxy(tmp_path_factory):
 @pytest.fixture(scope="module")
 def token_proxy(tmp_path_factory):
     cfg = {"mcpServers": {"air": stdio_upstream(**default_tools())}}
-    env = {"AXIOM_AUTH_TOKENS": ",".join(f"{n}={t}" for n, t in TOKENS.items())}
+    env = {"TOOLMEMO_AUTH_TOKENS": ",".join(f"{n}={t}" for n, t in TOKENS.items())}
     p = HttpProxy(cfg, env=env, workdir=str(tmp_path_factory.mktemp("scope-tok")), log_level="warning",
                   health_token=TOKENS["alice"]).start()
     yield p

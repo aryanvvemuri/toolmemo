@@ -1,7 +1,7 @@
 """Tests for recursive argument compatibility checking."""
 
 import pytest
-from axiom.compatibility import check_argument_compatibility
+from toolmemo.compatibility import check_argument_compatibility
 
 
 def test_exact_args_match():

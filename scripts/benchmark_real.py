@@ -1,4 +1,4 @@
-"""Benchmark of the Axiom proxy in front of a REAL upstream: the Playwright MCP server.
+"""Benchmark of the toolmemo proxy in front of a REAL upstream: the Playwright MCP server.
 
 Every upstream execution here is a real headless-Chrome page load of a public web page;
 nothing is mocked and no delay is injected. Needs Node (npx), Chrome and network access,
@@ -11,7 +11,7 @@ caller believes. The benchmark therefore caches a self-contained page read inste
 `browser_run_code_unsafe` call that opens a new tab, loads the URL, returns the page text
 and closes the tab. That call depends on nothing but its arguments.
 
-Writes benchmark_real_report.md in the repo root.
+Writes docs/benchmark_real_report.md.
 
     python scripts/benchmark_real.py
 """
@@ -41,7 +41,7 @@ from _harness import REPO, agent, cache_meta, http_proxy, timed_call, write_conf
 
 PLAYWRIGHT_MCP = "@playwright/mcp@0.0.86"
 TOOL = "browser_run_code_unsafe"
-REPORT = os.path.join(REPO, "benchmark_real_report.md")
+REPORT = os.path.join(REPO, "docs", "benchmark_real_report.md")
 HITS_PER_URL = 30
 WARM_RELOADS = 3
 FANOUT = 5
@@ -78,7 +78,7 @@ def read_args(url: str) -> Dict[str, Any]:
 
 
 def upstream_cmd(out_dir: str) -> Tuple[str, List[str]]:
-    extra = os.getenv("AXIOM_PLAYWRIGHT_EXTRA_ARGS", "").split()  # e.g. "--no-sandbox" on CI runners
+    extra = os.getenv("TOOLMEMO_PLAYWRIGHT_EXTRA_ARGS", "").split()  # e.g. "--no-sandbox" on CI runners
     return "npx", ["-y", PLAYWRIGHT_MCP, "--headless", "--isolated", "--output-dir", out_dir, *extra]
 
 
@@ -92,7 +92,7 @@ def proxy_config(out_dir: str) -> Dict[str, Any]:
                 "tools": {TOOL: {"cache": True, "ttl_seconds": 600}},
             }
         },
-        "axiom": {"storage": "memory"},
+        "toolmemo": {"storage": "memory"},
     }
 
 
@@ -208,12 +208,12 @@ async def workload(url: str) -> Dict[str, Any]:
 
 
 async def main() -> None:
-    out_dir = tempfile.mkdtemp(prefix="axiom-pw-")
+    out_dir = tempfile.mkdtemp(prefix="toolmemo-pw-")
     print("Direct to Playwright MCP (no proxy)")
     direct = await direct_baseline(out_dir)
 
     cfg = write_config(proxy_config(out_dir))
-    print("Through Axiom (fresh browser process)")
+    print("Through toolmemo (fresh browser process)")
     async with http_proxy(cfg) as url:
         proxied, _ = await through_proxy(url)
         fan = await fanout(url)
@@ -229,7 +229,7 @@ async def main() -> None:
     avoided = work["calls"] - work["executions"]
 
     lines = [
-        "# Axiom benchmark against a real upstream (Playwright MCP)",
+        "# toolmemo benchmark against a real upstream (Playwright MCP)",
         "",
         f"- **Generated:** {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M:%S} UTC",
         f"- **Machine:** {platform.system()} {platform.machine()}, Python {platform.python_version()}, mcp {pkg_version('mcp')}",

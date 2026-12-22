@@ -1,4 +1,4 @@
-"""Data models and schemas for Axiom."""
+"""Data models and schemas for toolmemo."""
 
 from __future__ import annotations
 import time
@@ -50,7 +50,7 @@ class CacheRecord(BaseModel):
 
     def model_post_init(self, __context: Any) -> None:
         if not self.arg_hash:
-            from axiom.compatibility import NORMALIZE_ALL, compute_arg_hash
+            from toolmemo.compatibility import NORMALIZE_ALL, compute_arg_hash
 
             self.arg_hash = compute_arg_hash(self.canonical_args, NORMALIZE_ALL)
 

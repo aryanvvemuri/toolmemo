@@ -1,6 +1,6 @@
-# Axiom benchmark against a real upstream (Playwright MCP)
+# toolmemo benchmark against a real upstream (Playwright MCP)
 
-- **Generated:** 2026-11-29 13:36:33 UTC
+- **Generated:** 2026-12-22 00:08:17 UTC
 - **Machine:** Darwin arm64, Python 3.10.2, mcp 2.3.0
 - **Upstream:** `@playwright/mcp@0.0.86` (headless Chrome, isolated profile), a real third-party MCP server.
   Every upstream execution is a real page load of a public web page over the network. No delay is injected.
@@ -15,19 +15,19 @@ First load and median of 3 warm reloads without the proxy; first call (miss) and
 
 | Page | Direct, first load | Direct, warm reload | Proxy, miss | Proxy, cache hit | Hit vs miss |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| https://example.com/ | 1.01 s | 570.4 ms | 1.17 s | 2.7 ms | 433x |
-| https://www.iana.org/help/example-domains | 765.3 ms | 605.6 ms | 761.8 ms | 2.9 ms | 265x |
-| https://docs.python.org/3/library/asyncio.html | 669.8 ms | 620.1 ms | 695.1 ms | 2.6 ms | 266x |
-| https://docs.python.org/3/library/json.html | 647.1 ms | 618.9 ms | 649.7 ms | 2.7 ms | 244x |
-| https://docs.python.org/3/library/functools.html | 635.4 ms | 616.8 ms | 664.4 ms | 2.7 ms | 250x |
-| https://en.wikipedia.org/wiki/Cache_(computing) | 789.0 ms | 635.0 ms | 724.2 ms | 2.6 ms | 281x |
-| https://en.wikipedia.org/wiki/Memoization | 650.7 ms | 646.7 ms | 636.3 ms | 2.7 ms | 233x |
-| https://en.wikipedia.org/wiki/Web_cache | 639.7 ms | 639.3 ms | 625.8 ms | 3.0 ms | 212x |
-| https://developer.mozilla.org/en-US/docs/Web/HTTP/Caching | 722.9 ms | 630.0 ms | 720.9 ms | 2.6 ms | 274x |
-| https://www.rfc-editor.org/rfc/rfc9111.html | 1.05 s | 718.6 ms | 900.0 ms | 2.8 ms | 321x |
-| **Median of 10 pages** | 696.4 ms | 625.1 ms | 708.0 ms | 2.7 ms | **264x** |
+| https://example.com/ | 5.30 s | 579.3 ms | 1.10 s | 3.6 ms | 301x |
+| https://www.iana.org/help/example-domains | 1.02 s | 607.3 ms | 914.8 ms | 3.0 ms | 302x |
+| https://docs.python.org/3/library/asyncio.html | 770.6 ms | 605.0 ms | 2.16 s | 2.9 ms | 736x |
+| https://docs.python.org/3/library/json.html | 631.1 ms | 634.9 ms | 662.0 ms | 3.0 ms | 220x |
+| https://docs.python.org/3/library/functools.html | 653.8 ms | 611.7 ms | 660.0 ms | 3.2 ms | 208x |
+| https://en.wikipedia.org/wiki/Cache_(computing) | 1.16 s | 632.4 ms | 764.4 ms | 3.1 ms | 246x |
+| https://en.wikipedia.org/wiki/Memoization | 815.6 ms | 634.0 ms | 627.7 ms | 2.7 ms | 232x |
+| https://en.wikipedia.org/wiki/Web_cache | 761.7 ms | 618.6 ms | 1.11 s | 3.1 ms | 354x |
+| https://developer.mozilla.org/en-US/docs/Web/HTTP/Caching | 771.1 ms | 624.8 ms | 765.6 ms | 2.7 ms | 287x |
+| https://www.rfc-editor.org/rfc/rfc9111.html | 1.16 s | 843.2 ms | 1.26 s | 2.6 ms | 484x |
+| **Median of 10 pages** | 793.4 ms | 621.7 ms | 840.2 ms | 3.0 ms | **278x** |
 
-Against a warm browser reload (the browser's own HTTP cache already populated), a cache hit is 233x faster (median 625.1 ms vs 2.7 ms).
+Against a warm browser reload (the browser's own HTTP cache already populated), a cache hit is 206x faster (median 621.7 ms vs 3.0 ms).
 
 ## Coalesced fan-out
 
@@ -35,7 +35,7 @@ Against a warm browser reload (the browser's own HTTP cache already populated), 
 
 | Concurrent sessions | Wall time | Upstream page loads | Same result to all |
 | ---: | ---: | ---: | :---: |
-| 5 | 647.4 ms | 1 | yes |
+| 5 | 814.8 ms | 1 | yes |
 
 ## Scripted multi-agent workload
 
@@ -47,8 +47,8 @@ Against a warm browser reload (the browser's own HTTP cache already populated), 
 | Page reads requested | 40 |
 | Distinct pages requested | 8 |
 | Upstream page loads | 8 |
-| Served from cache | 27 |
-| Coalesced onto an in-flight load | 5 |
+| Served from cache | 28 |
+| Coalesced onto an in-flight load | 4 |
 | Page loads avoided | 32 of 40 (80%) |
-| Wall time for all agents | 3.38 s |
-| Sum of per-call latency seen by agents | 10.02 s |
+| Wall time for all agents | 3.98 s |
+| Sum of per-call latency seen by agents | 12.16 s |

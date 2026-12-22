@@ -42,7 +42,7 @@ def proxy(geo, tmp_path_factory):
                 },
             },
         },
-        "axiom": {"annotate_hits": False},
+        "toolmemo": {"annotate_hits": False},
     }
     p = HttpProxy(cfg, workdir=str(tmp_path_factory.mktemp("multi")), log_level="info").start()
     yield p

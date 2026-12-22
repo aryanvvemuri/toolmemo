@@ -1,14 +1,14 @@
-"""Integration tests for Axiom core memoization and safety gates."""
+"""Integration tests for toolmemo core memoization and safety gates."""
 
 import pytest
-from axiom.cache import AxiomCache
-from axiom.models import CacheLookupRequest, CacheWriteRequest
-from axiom.storage import InMemoryStorage
+from toolmemo.cache import ToolMemoCache
+from toolmemo.models import CacheLookupRequest, CacheWriteRequest
+from toolmemo.storage import InMemoryStorage
 
 
 def test_exact_same_request_misses_then_hits():
     """Exact same request: MISS -> WRITE -> HIT."""
-    cache = AxiomCache(storage=InMemoryStorage())
+    cache = ToolMemoCache(storage=InMemoryStorage())
 
     req = CacheLookupRequest(
         query="FAA flight restrictions near Boca Chica September 4",
@@ -48,7 +48,7 @@ def test_exact_same_request_misses_then_hits():
 
 def test_paraphrased_query_with_same_state_args_hits():
     """Semantically equivalent request with equal (after normalization) state args hits."""
-    cache = AxiomCache(storage=InMemoryStorage())
+    cache = ToolMemoCache(storage=InMemoryStorage())
 
     # Write initial record by Bot A
     cache.write(
@@ -83,7 +83,7 @@ def test_paraphrased_query_with_same_state_args_hits():
 def test_similar_query_with_different_date_misses():
     """Near-identical wording but a different date: the arg hash differs, so it must miss
     even though the semantic similarity of the two queries is far above the threshold."""
-    cache = AxiomCache(storage=InMemoryStorage())
+    cache = ToolMemoCache(storage=InMemoryStorage())
 
     # Stored record for September 4
     cache.write(
@@ -128,7 +128,7 @@ def test_fail_open_on_internal_exception():
         def get_by_hash(self, domain: str, tool_name: str, arg_hash: str):
             raise RuntimeError("Database disk corruption simulation")
 
-    cache = AxiomCache(storage=BrokenStorage())
+    cache = ToolMemoCache(storage=BrokenStorage())
     req = CacheLookupRequest(
         query="test query",
         domain="test",

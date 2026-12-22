@@ -1,4 +1,4 @@
-"""Argument canonicalization, hashing and compatibility checking for Axiom.
+"""Argument canonicalization, hashing and compatibility checking for toolmemo.
 
 State (exact) arguments are hashed (SHA-256 of their canonical JSON); two calls can only
 share a cache entry if their hashes are equal. By default values are compared exactly:

@@ -1,10 +1,12 @@
-"""Axiom proxy entry point: serve the caching MCP proxy over stdio or streamable HTTP.
+"""toolmemo proxy entry point: serve the caching MCP proxy over stdio or streamable HTTP.
 
-    python -m axiom.server --config axiom.config.json                    # stdio
-    python -m axiom.server --config axiom.config.json --transport http   # http://127.0.0.1:8000/mcp
+    toolmemo --config toolmemo.config.json                    # stdio
+    toolmemo --config toolmemo.config.json --transport http   # http://127.0.0.1:8000/mcp
+
+`python -m toolmemo` is equivalent.
 
 HTTP mode binds 127.0.0.1 by default. Binding any non-loopback address requires a bearer
-token (AXIOM_AUTH_TOKEN, or named tokens in AXIOM_AUTH_TOKENS="alice=tok1,bob=tok2"); when a
+token (TOOLMEMO_AUTH_TOKEN, or named tokens in TOOLMEMO_AUTH_TOKENS="alice=tok1,bob=tok2"); when a
 token is configured it is required on every HTTP request, including the MCP endpoint and
 the read-only /health, /stats and /telemetry endpoints. No CORS headers are sent.
 """
@@ -27,11 +29,12 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from axiom.config import AXIOM_HOST, AXIOM_PORT
-from axiom.proxy import AxiomProxy
-from axiom.proxy_config import ProxyConfig, load_config
+from toolmemo import __version__
+from toolmemo.config import TOOLMEMO_HOST, TOOLMEMO_PORT
+from toolmemo.proxy import ToolMemoProxy
+from toolmemo.proxy_config import ProxyConfig, load_config
 
-logger = logging.getLogger("axiom.server")
+logger = logging.getLogger("toolmemo.server")
 
 
 # ----------------------------------------------------------------------------------------
@@ -49,26 +52,26 @@ def is_loopback(host: str) -> bool:
 
 
 def load_tokens(env: Optional[Dict[str, str]] = None) -> Dict[str, Optional[str]]:
-    """Map token -> identity name (None for the single shared AXIOM_AUTH_TOKEN)."""
+    """Map token -> identity name (None for the single shared TOOLMEMO_AUTH_TOKEN)."""
     env = env if env is not None else dict(os.environ)
     tokens: Dict[str, Optional[str]] = {}
-    single = env.get("AXIOM_AUTH_TOKEN", "").strip()
+    single = env.get("TOOLMEMO_AUTH_TOKEN", "").strip()
     if single:
         tokens[single] = None
-    for item in env.get("AXIOM_AUTH_TOKENS", "").split(","):
+    for item in env.get("TOOLMEMO_AUTH_TOKENS", "").split(","):
         item = item.strip()
         if not item:
             continue
         name, sep, tok = item.partition("=")
         if not sep or not name.strip() or not tok.strip():
-            raise ValueError("AXIOM_AUTH_TOKENS must look like 'name1=token1,name2=token2'")
+            raise ValueError("TOOLMEMO_AUTH_TOKENS must look like 'name1=token1,name2=token2'")
         tokens[tok.strip()] = name.strip()
     return tokens
 
 
 class BearerAuthMiddleware:
     """Pure-ASGI middleware: every HTTP request must carry `Authorization: Bearer <token>`.
-    A named token's identity is stored in scope['state']['axiom_identity'] (used for
+    A named token's identity is stored in scope['state']['toolmemo_identity'] (used for
     `caller`-scoped caching)."""
 
     def __init__(self, app: Any, tokens: Dict[str, Optional[str]]):
@@ -100,7 +103,7 @@ class BearerAuthMiddleware:
             return
         state = scope.setdefault("state", {})
         if ident:
-            state["axiom_identity"] = ident
+            state["toolmemo_identity"] = ident
         await self.app(scope, receive, send)
 
 
@@ -110,13 +113,13 @@ class BearerAuthMiddleware:
 
 
 async def serve_stdio(config: ProxyConfig) -> None:
-    async with AxiomProxy(config) as proxy:
+    async with ToolMemoProxy(config, background_model_load=True) as proxy:
         server = proxy.build_server()
         async with stdio_server() as (read_stream, write_stream):
             await server.run(read_stream, write_stream, server.create_initialization_options())
 
 
-def build_http_app(proxy: AxiomProxy, host: str, tokens: Dict[str, Optional[str]]) -> Any:
+def build_http_app(proxy: ToolMemoProxy, host: str, tokens: Dict[str, Optional[str]]) -> Any:
     async def health(_: Request) -> JSONResponse:
         return JSONResponse(await proxy.health())
 
@@ -149,22 +152,23 @@ async def serve_http(config: ProxyConfig, host: str, port: int, log_level: str =
     tokens = load_tokens()
     if not is_loopback(host) and not tokens:
         raise SystemExit(
-            f"refusing to bind non-loopback host {host!r} without AXIOM_AUTH_TOKEN (or AXIOM_AUTH_TOKENS)"
+            f"refusing to bind non-loopback host {host!r} without TOOLMEMO_AUTH_TOKEN (or TOOLMEMO_AUTH_TOKENS)"
         )
-    async with AxiomProxy(config) as proxy:
+    async with ToolMemoProxy(config) as proxy:
         app = build_http_app(proxy, host, tokens)
         uv = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level=log_level, lifespan="on"))
-        logger.info("Axiom proxy listening on http://%s:%d/mcp (auth %s)", host, port, "on" if tokens else "off")
+        logger.info("toolmemo proxy listening on http://%s:%d/mcp (auth %s)", host, port, "on" if tokens else "off")
         await uv.serve()
 
 
 def main(argv: Optional[list] = None) -> None:
-    parser = argparse.ArgumentParser(description="Axiom caching MCP proxy")
-    parser.add_argument("--config", default=os.getenv("AXIOM_CONFIG"), help="proxy config JSON (or AXIOM_CONFIG)")
-    parser.add_argument("--transport", choices=["stdio", "http"], default=os.getenv("AXIOM_TRANSPORT", "stdio"))
-    parser.add_argument("--host", default=AXIOM_HOST)
-    parser.add_argument("--port", type=int, default=AXIOM_PORT)
-    parser.add_argument("--log-level", default=os.getenv("AXIOM_LOG_LEVEL", "info"))
+    parser = argparse.ArgumentParser(prog="toolmemo", description="toolmemo caching MCP proxy")
+    parser.add_argument("--version", action="version", version=f"toolmemo {__version__}")
+    parser.add_argument("--config", default=os.getenv("TOOLMEMO_CONFIG"), help="proxy config JSON (or TOOLMEMO_CONFIG)")
+    parser.add_argument("--transport", choices=["stdio", "http"], default=os.getenv("TOOLMEMO_TRANSPORT", "stdio"))
+    parser.add_argument("--host", default=TOOLMEMO_HOST)
+    parser.add_argument("--port", type=int, default=TOOLMEMO_PORT)
+    parser.add_argument("--log-level", default=os.getenv("TOOLMEMO_LOG_LEVEL", "info"))
     args = parser.parse_args(argv)
 
     # Logs go to stderr: stdout is the MCP channel in stdio mode.

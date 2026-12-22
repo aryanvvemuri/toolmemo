@@ -1,12 +1,12 @@
-"""End-to-end latency benchmark for the Axiom caching MCP proxy.
+"""End-to-end latency benchmark for the toolmemo caching MCP proxy.
 
 Every measurement is an official MCP client (`mcp.Client`) call. "Through proxy" means
-client -> `python -m axiom.server` (separate process, streamable HTTP unless noted) ->
+client -> `python -m toolmemo.server` (separate process, streamable HTTP unless noted) ->
 `scripts/mock_upstream_server.py` (separate process, stdio). The upstream is a LOCAL MOCK
-MCP server with an INJECTED delay (`AXIOM_MOCK_LATENCY_SEC`); its latency stands in for a
+MCP server with an INJECTED delay (`TOOLMEMO_MOCK_LATENCY_SEC`); its latency stands in for a
 slow browser/API tool and is not a measurement of any real service.
 
-Writes benchmark_report.md in the repo root.
+Writes docs/benchmark_report.md.
 
     python scripts/benchmark.py                 # 8 s injected upstream latency
     python scripts/benchmark.py --latency 2     # faster run
@@ -77,7 +77,7 @@ def fmt_ms(ms: float) -> str:
 async def bench_direct(latency: float, n: int) -> List[float]:
     """Client -> mock upstream directly (no proxy), for the proxy-overhead comparison."""
     params = StdioServerParameters(
-        command=sys.executable, args=[MOCK_UPSTREAM], env={"AXIOM_MOCK_LATENCY_SEC": str(latency)}
+        command=sys.executable, args=[MOCK_UPSTREAM], env={"TOOLMEMO_MOCK_LATENCY_SEC": str(latency)}
     )
     out = []
     async with agent(params, "direct-bench") as c:
@@ -182,15 +182,15 @@ def write_report(path: str, latency: float, args: argparse.Namespace, direct: Li
     st_med = statistics.median(stdio_hits)
     lines = []
     w = lines.append
-    w("# Axiom Proxy Benchmark Report\n")
+    w("# toolmemo Proxy Benchmark Report\n")
     w(f"- **Generated:** {dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
     w(f"- **Command:** `{cmd}`")
     w(f"- **Host:** {platform.system()} {platform.release()} {platform.machine()}, Python {platform.python_version()}, "
       f"mcp {pkg_version('mcp')}")
     w(f"- **Upstream:** `scripts/mock_upstream_server.py`, a **local mock MCP server with an injected delay of "
-      f"{latency:g} s per tool execution** (`AXIOM_MOCK_LATENCY_SEC`). It stands in for a slow browser/API tool; "
+      f"{latency:g} s per tool execution** (`TOOLMEMO_MOCK_LATENCY_SEC`). It stands in for a slow browser/API tool; "
       "these numbers do not measure any real external service.")
-    w("- **Path measured:** official `mcp.Client` -> Axiom proxy process (`python -m axiom.server`, streamable HTTP "
+    w("- **Path measured:** official `mcp.Client` -> toolmemo proxy process (`python -m toolmemo.server`, streamable HTTP "
       "on 127.0.0.1 unless noted) -> mock upstream process (stdio). Client-observed wall time per `call_tool`.")
     w("")
     w("## Latency\n")
@@ -238,7 +238,7 @@ def write_report(path: str, latency: float, args: argparse.Namespace, direct: Li
 async def main_async(args: argparse.Namespace) -> None:
     latency = args.latency
     cfg_path = write_config(make_config(latency))
-    log_path = os.path.join(os.path.dirname(cfg_path), "axiom-bench-proxy.log")
+    log_path = os.path.join(os.path.dirname(cfg_path), "toolmemo-bench-proxy.log")
     print(f"[bench] upstream injected latency {latency:g}s; direct baseline...", flush=True)
     direct = await bench_direct(latency, args.uncached)
     print("[bench] through proxy (HTTP)...", flush=True)
@@ -248,7 +248,7 @@ async def main_async(args: argparse.Namespace) -> None:
     stdio_warm, stdio_hits = await bench_stdio(cfg_path, args.hits)
     os.unlink(cfg_path)
     cmd = "python scripts/benchmark.py " + " ".join(sys.argv[1:])
-    report = write_report(os.path.join(REPO, "benchmark_report.md"), latency, args, direct, h, stdio_warm, stdio_hits, cmd.strip())
+    report = write_report(os.path.join(REPO, "docs", "benchmark_report.md"), latency, args, direct, h, stdio_warm, stdio_hits, cmd.strip())
     print(report)
     bad = [f for f in h["fanout"] if f["upstream_execs"] != 1 or not f["same_result"]]
     if bad:

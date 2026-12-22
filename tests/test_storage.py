@@ -2,12 +2,12 @@
 
 import os
 import pytest
-from axiom.models import CacheRecord
-from axiom.storage import SQLiteStorage
+from toolmemo.models import CacheRecord
+from toolmemo.storage import SQLiteStorage
 
 
 def test_sqlite_storage_crud_and_invalidation(tmp_path):
-    db_file = str(tmp_path / "test_axiom.db")
+    db_file = str(tmp_path / "test_toolmemo.db")
     storage = SQLiteStorage(db_path=db_file)
 
     rec = CacheRecord(

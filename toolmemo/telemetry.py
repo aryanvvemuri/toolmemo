@@ -1,4 +1,4 @@
-"""Telemetry and metrics engine for Axiom.
+"""Telemetry and metrics engine for toolmemo.
 
 Tracks all cache operations with high-resolution timestamps, computing
 real latency savings and maintaining a live event stream.
@@ -9,7 +9,7 @@ import threading
 import time
 from collections import deque
 from typing import Any, Dict, List, Optional
-from axiom.models import EventType, TelemetryEvent
+from toolmemo.models import EventType, TelemetryEvent
 
 
 class TelemetryLogger:

@@ -1,6 +1,6 @@
-"""Axiom caching MCP proxy.
+"""toolmemo caching MCP proxy.
 
-Axiom sits between MCP clients (agents) and one or more upstream MCP servers. It
+toolmemo sits between MCP clients (agents) and one or more upstream MCP servers. It
 forwards `tools/list` unchanged (namespacing names only when there is more than one
 upstream) and intercepts `tools/call`:
 
@@ -38,23 +38,23 @@ from mcp.server import Server, ServerRequestContext
 from mcp.shared._httpx_utils import create_mcp_http_client
 from mcp.client.streamable_http import streamable_http_client
 
-from axiom import __version__
-from axiom.cache import AxiomCache
-from axiom.compatibility import NORMALIZE_ALL, canonical_json, canonicalize_args, compute_arg_hash
-from axiom.compatibility import normalize_semantic_text
-from axiom.embeddings import EmbeddingEngine
-from axiom.models import EventType
-from axiom.proxy_config import ProxyConfig, UpstreamConfig
-from axiom.singleflight import SingleFlightGroup
-from axiom.storage import InMemoryStorage, SQLiteStorage, StorageInterface
-from axiom.telemetry import TelemetryLogger
+from toolmemo import __version__
+from toolmemo.cache import ToolMemoCache
+from toolmemo.compatibility import NORMALIZE_ALL, canonical_json, canonicalize_args, compute_arg_hash
+from toolmemo.compatibility import normalize_semantic_text
+from toolmemo.embeddings import EmbeddingEngine
+from toolmemo.models import EventType
+from toolmemo.proxy_config import ProxyConfig, UpstreamConfig
+from toolmemo.singleflight import SingleFlightGroup
+from toolmemo.storage import InMemoryStorage, SQLiteStorage, StorageInterface
+from toolmemo.telemetry import TelemetryLogger
 
-logger = logging.getLogger("axiom.proxy")
+logger = logging.getLogger("toolmemo.proxy")
 
 NAMESPACE_SEP = "__"
 RESERVED_META_PREFIX = "io.modelcontextprotocol/"
-HIT_META_KEY = "axiom/cache"
-ADMIN_TOOL_NAMES = ("axiom_stats", "axiom_invalidate")
+HIT_META_KEY = "toolmemo/cache"
+ADMIN_TOOL_NAMES = ("toolmemo_stats", "toolmemo_invalidate")
 
 
 # ----------------------------------------------------------------------------------------
@@ -193,22 +193,24 @@ class Route:
 
 
 def build_storage(cfg: ProxyConfig) -> StorageInterface:
-    if cfg.axiom.storage == "sqlite":
-        return SQLiteStorage(cfg.axiom.sqlite_path)
+    if cfg.toolmemo.storage == "sqlite":
+        return SQLiteStorage(cfg.toolmemo.sqlite_path)
     return InMemoryStorage()
 
 
-class AxiomProxy:
+class ToolMemoProxy:
     def __init__(
         self,
         config: ProxyConfig,
-        cache: Optional[AxiomCache] = None,
+        cache: Optional[ToolMemoCache] = None,
         telemetry: Optional[TelemetryLogger] = None,
+        background_model_load: bool = False,
     ):
         self.config = config
+        self.background_model_load = background_model_load
         self.telemetry = telemetry or TelemetryLogger()
-        s = config.axiom
-        self.cache = cache or AxiomCache(
+        s = config.toolmemo
+        self.cache = cache or ToolMemoCache(
             storage=build_storage(config),
             embedding_engine=EmbeddingEngine(),
             telemetry=self.telemetry,
@@ -222,6 +224,7 @@ class AxiomProxy:
         self.routes: Dict[str, Route] = {}
         self._stack: Optional[AsyncExitStack] = None
         self._sweeper: Optional[asyncio.Task] = None
+        self._model_loader: Optional[asyncio.Task] = None
         self._candidates_logged = False
         # Bumped on every invalidation. A read that was in flight across an invalidation must
         # not be written to the cache afterwards: its result may predate the mutation.
@@ -230,7 +233,7 @@ class AxiomProxy:
 
     # -- lifecycle -------------------------------------------------------------------------
 
-    async def __aenter__(self) -> "AxiomProxy":
+    async def __aenter__(self) -> "ToolMemoProxy":
         await self.start()
         return self
 
@@ -242,10 +245,7 @@ class AxiomProxy:
         await stack.__aenter__()
         self._stack = stack
         try:
-            # Load the embedding model up front (off the event loop): logs the backend once,
-            # and fails here when AXIOM_REQUIRE_MODEL=1 and the model is unavailable.
-            backend = await asyncio.to_thread(lambda: self.cache.embeddings.backend)
-            logger.info("embedding backend: %s (%s)", backend, self.cache.embeddings.model_name)
+            await self._prepare_model()
             for up in self.upstreams.values():
                 await up.connect(stack)
             await self.refresh_tools()
@@ -254,7 +254,39 @@ class AxiomProxy:
             raise
         self._sweeper = asyncio.ensure_future(self._sweep_loop())
 
+    async def _prepare_model(self) -> None:
+        """Load the embedding model only if a cached tool uses `semantic_args`.
+
+        HTTP mode waits for the load, so a healthy server is a warm one. Stdio mode loads in
+        the background, so importing torch does not hold up the client's handshake; a call
+        that needs an embedding before then waits for the load. TOOLMEMO_REQUIRE_MODEL=1 always
+        loads here and fails startup when the model is unavailable."""
+        emb = self.cache.embeddings
+        if not emb.require_model and not self._uses_semantic_args():
+            logger.info("no cached tool uses semantic_args; embedding model not loaded")
+            return
+
+        async def load() -> None:
+            backend = await asyncio.to_thread(lambda: emb.backend)
+            logger.info("embedding backend: %s (%s)", backend, emb.model_name)
+
+        if self.background_model_load and not emb.require_model:
+            self._model_loader = asyncio.ensure_future(load())
+        else:
+            await load()
+
+    def _uses_semantic_args(self) -> bool:
+        return any(
+            p.semantic_args and p.cache is not False
+            for up in self.config.mcp_servers.values()
+            for p in up.tools.values()
+        )
+
     async def aclose(self) -> None:
+        if self._model_loader is not None:
+            self._model_loader.cancel()
+            await asyncio.gather(self._model_loader, return_exceptions=True)
+            self._model_loader = None
         if self._sweeper is not None:
             self._sweeper.cancel()
             try:
@@ -271,7 +303,7 @@ class AxiomProxy:
             logger.exception("closing storage failed")
 
     async def _sweep_loop(self) -> None:
-        interval = max(1.0, float(self.config.axiom.sweep_interval_seconds))
+        interval = max(1.0, float(self.config.toolmemo.sweep_interval_seconds))
         while True:
             await asyncio.sleep(interval)
             try:
@@ -301,7 +333,7 @@ class AxiomProxy:
 
         lists = await asyncio.gather(*(fetch(u) for u in self.upstreams.values()))
         routes: Dict[str, Route] = {}
-        default_ttl = self.config.axiom.default_ttl_seconds
+        default_ttl = self.config.toolmemo.default_ttl_seconds
         for up, tools in zip(self.upstreams.values(), lists):
             for tool in tools:
                 exposed = f"{up.name}{NAMESPACE_SEP}{tool.name}" if self.namespaced else tool.name
@@ -345,20 +377,20 @@ class AxiomProxy:
         return r.tool.model_copy(update={"name": r.exposed_name})
 
     def _admin_tools(self) -> List[types.Tool]:
-        if not self.config.axiom.admin_tools:
+        if not self.config.toolmemo.admin_tools:
             return []
         if any(n in self.routes for n in ADMIN_TOOL_NAMES):
-            logger.warning("an upstream tool collides with an Axiom admin tool name; admin tools disabled")
+            logger.warning("an upstream tool collides with an toolmemo admin tool name; admin tools disabled")
             return []
         return [
             types.Tool(
-                name="axiom_stats",
-                description="Axiom cache statistics (hits, misses, coalesced calls, records, embedding backend).",
+                name="toolmemo_stats",
+                description="toolmemo cache statistics (hits, misses, coalesced calls, records, embedding backend).",
                 input_schema={"type": "object", "properties": {}},
                 annotations=types.ToolAnnotations(read_only_hint=True),
             ),
             types.Tool(
-                name="axiom_invalidate",
+                name="toolmemo_invalidate",
                 description="Tombstone every cached entry carrying any of the given tags.",
                 input_schema={
                     "type": "object",
@@ -377,7 +409,7 @@ class AxiomProxy:
         args = dict(arguments or {})
         route = self.routes.get(name)
         if route is None:
-            if self.config.axiom.admin_tools and name in ADMIN_TOOL_NAMES:
+            if self.config.toolmemo.admin_tools and name in ADMIN_TOOL_NAMES:
                 return await self._admin_call(name, args)
             await self.refresh_tools()  # the upstream may have added tools since the last listing
             route = self.routes.get(name)
@@ -477,7 +509,7 @@ class AxiomProxy:
 
     def _result_from_hit(self, hit: Any) -> types.CallToolResult:
         result = types.CallToolResult.model_validate(hit.payload)
-        if self.config.axiom.annotate_hits:
+        if self.config.toolmemo.annotate_hits:
             meta = dict(result.meta or {})
             meta[HIT_META_KEY] = {
                 "hit": True,
@@ -536,14 +568,14 @@ class AxiomProxy:
         )
 
     async def _admin_call(self, name: str, args: Dict[str, Any]) -> types.CallToolResult:
-        if name == "axiom_stats":
+        if name == "toolmemo_stats":
             stats = await asyncio.to_thread(self.stats)
             return types.CallToolResult(
                 content=[types.TextContent(type="text", text=json.dumps(stats, indent=2))], structured_content=stats
             )
         tags = args.get("tags")
         if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
-            return _text_result("axiom_invalidate requires 'tags': list of strings", is_error=True)
+            return _text_result("toolmemo_invalidate requires 'tags': list of strings", is_error=True)
         self._invalidation_epoch += 1
         n = await asyncio.to_thread(self.cache.invalidate_tags, tags, None)
         return types.CallToolResult(
@@ -565,10 +597,10 @@ class AxiomProxy:
         await asyncio.gather(*(u.check() for u in self.upstreams.values()))
         return {
             "status": "ok" if all(u.connected for u in self.upstreams.values()) else "degraded",
-            "service": "axiom",
+            "service": "toolmemo",
             "version": __version__,
             "upstreams": {n: u.connected for n, u in self.upstreams.items()},
-            "embedding_backend": self.cache.embeddings.backend,
+            "embedding_backend": self.cache.embeddings.status,
             "records": self.cache.storage.count(),
         }
 
@@ -587,9 +619,9 @@ class AxiomProxy:
             return await proxy.call_tool(params.name, params.arguments, caller=caller_identity(ctx))
 
         return Server(
-            "axiom",
+            "toolmemo",
             version=__version__,
-            instructions="Axiom caching proxy: tools are served from the upstream MCP servers behind it.",
+            instructions="toolmemo caching proxy: tools are served from the upstream MCP servers behind it.",
             on_list_tools=on_list_tools,
             on_call_tool=on_call_tool,
         )
@@ -601,7 +633,7 @@ def caller_identity(ctx: ServerRequestContext) -> str:
     req = getattr(ctx, "request", None)
     scope = getattr(req, "scope", None)
     if isinstance(scope, dict):
-        ident = (scope.get("state") or {}).get("axiom_identity")
+        ident = (scope.get("state") or {}).get("toolmemo_identity")
         if ident:
             return f"auth:{ident}"
     try:

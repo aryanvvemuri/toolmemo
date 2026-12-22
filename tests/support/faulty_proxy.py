@@ -1,6 +1,6 @@
-"""Run the real Axiom proxy (`axiom.server.main`) with cache faults injected at runtime.
+"""Run the real toolmemo proxy (`toolmemo.server.main`) with cache faults injected at runtime.
 
-Faults are read from the file named by AXIOM_TEST_FAULT_FILE on every call, so a test can
+Faults are read from the file named by TOOLMEMO_TEST_FAULT_FILE on every call, so a test can
 switch them on and off while the proxy process keeps running. The file holds a
 comma-separated subset of:
 
@@ -21,9 +21,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
 
-from axiom import embeddings, storage  # noqa: E402
+from toolmemo import embeddings, storage  # noqa: E402
 
-FAULT_FILE = os.environ["AXIOM_TEST_FAULT_FILE"]
+FAULT_FILE = os.environ["TOOLMEMO_TEST_FAULT_FILE"]
 
 
 def _active(name: str) -> bool:
@@ -51,7 +51,7 @@ for _cls in (storage.InMemoryStorage, storage.SQLiteStorage):
     _wrap(_cls, "tombstone_by_tags", "tombstone")
 _wrap(embeddings.EmbeddingEngine, "embed", "embed")
 
-from axiom.server import main  # noqa: E402
+from toolmemo.server import main  # noqa: E402
 
 if __name__ == "__main__":
     main()

@@ -1,4 +1,4 @@
-"""Core hybrid cache engine for Axiom.
+"""Core hybrid cache engine for toolmemo.
 
 A cache key is (domain, tool_name, arg_hash), where arg_hash is the SHA-256 of the
 canonicalized *state* arguments. Lookup goes through the storage index for that key -
@@ -20,16 +20,16 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
-from axiom.compatibility import NORMALIZE_ALL, compute_arg_hash, normalize_semantic_text
-from axiom.config import (
+from toolmemo.compatibility import NORMALIZE_ALL, compute_arg_hash, normalize_semantic_text
+from toolmemo.config import (
     DEFAULT_MAX_RECORDS,
     DEFAULT_SIMILARITY_THRESHOLD,
     DEFAULT_SWEEP_INTERVAL_SECONDS,
     DEFAULT_TOMBSTONE_GRACE_SECONDS,
     get_ttl_for_request,
 )
-from axiom.embeddings import BACKEND_MODEL, EmbeddingEngine
-from axiom.models import (
+from toolmemo.embeddings import BACKEND_MODEL, EmbeddingEngine
+from toolmemo.models import (
     CacheInvalidateRequest,
     CacheInvalidateResponse,
     CacheLookupRequest,
@@ -40,15 +40,15 @@ from axiom.models import (
     EventType,
     MissReason,
 )
-from axiom.storage import InMemoryStorage, StorageInterface
-from axiom.telemetry import TelemetryLogger, global_telemetry
+from toolmemo.storage import InMemoryStorage, StorageInterface
+from toolmemo.telemetry import TelemetryLogger, global_telemetry
 
 logger = logging.getLogger(__name__)
 
 FAIL_OPEN_REASON = "cache_error_fail_open"
 
 
-class AxiomCache:
+class ToolMemoCache:
     """Hybrid (hash + semantic) tool-result cache with TTL, tags and eviction."""
 
     def __init__(
@@ -97,7 +97,7 @@ class AxiomCache:
         except Exception as exc:
             if not fail_open:
                 raise
-            logger.error("Axiom cache lookup error (failing open): %s", exc, exc_info=True)
+            logger.error("toolmemo cache lookup error (failing open): %s", exc, exc_info=True)
             self.telemetry.record_event(
                 event_type=EventType.CACHE_ERROR,
                 bot_id=bot_id,
@@ -298,7 +298,7 @@ class AxiomCache:
         try:
             arg_hash = compute_arg_hash(req.canonical_args, NORMALIZE_ALL)
         except Exception as exc:
-            logger.error("Axiom cache lookup error (failing open): %s", exc, exc_info=True)
+            logger.error("toolmemo cache lookup error (failing open): %s", exc, exc_info=True)
             return CacheLookupResponse(hit=False, best_similarity_seen=0.0, reason=FAIL_OPEN_REASON)
         return self.lookup_key(
             domain=req.domain,
@@ -310,7 +310,7 @@ class AxiomCache:
         )
 
     def write(self, req: CacheWriteRequest) -> CacheWriteResponse:
-        """Write a tool execution observation to Axiom."""
+        """Write a tool execution observation to toolmemo."""
         ttl = get_ttl_for_request(domain=req.domain, tool_name=req.tool_name, requested_ttl=req.ttl_seconds)
         record_id = self.store(
             domain=req.domain,

@@ -1,4 +1,4 @@
-"""Process fixtures for end-to-end tests: the real proxy (`python -m axiom.server`) and the
+"""Process fixtures for end-to-end tests: the real proxy (`python -m toolmemo.server`) and the
 test upstream, as subprocesses, plus official-`mcp.Client` connection helpers.
 
 Every process is started in its own session (process group) and the whole group is
@@ -44,7 +44,7 @@ def free_port() -> int:
 
 
 def base_env(**extra: str) -> Dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("AXIOM_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TOOLMEMO_")}
     env["PYTHONPATH"] = REPO
     env.update(extra)
     return env
@@ -54,7 +54,7 @@ def stdio_upstream(latency: float = LATENCY, **tools: Any) -> Dict[str, Any]:
     return {
         "command": PY,
         "args": [TEST_UPSTREAM],
-        "env": {"AXIOM_MOCK_LATENCY_SEC": str(latency)},
+        "env": {"TOOLMEMO_MOCK_LATENCY_SEC": str(latency)},
         "tools": tools,
     }
 
@@ -86,7 +86,7 @@ def default_tools() -> Dict[str, Any]:
 
 
 def write_config(cfg: Dict[str, Any], directory: Optional[str] = None) -> str:
-    fd, path = tempfile.mkstemp(prefix="axiom-test-config-", suffix=".json", dir=directory)
+    fd, path = tempfile.mkstemp(prefix="toolmemo-test-config-", suffix=".json", dir=directory)
     with os.fdopen(fd, "w") as f:
         json.dump(cfg, f, indent=2)
     return path
@@ -114,7 +114,7 @@ def _kill_group(proc: subprocess.Popen, grace: float = 10.0) -> None:
 
 
 class HttpProxy:
-    """`python -m axiom.server --transport http` on an ephemeral loopback port."""
+    """`python -m toolmemo.server --transport http` on an ephemeral loopback port."""
 
     def __init__(
         self,
@@ -127,7 +127,7 @@ class HttpProxy:
         workdir: Optional[str] = None,
     ):
         self.cfg = cfg
-        self.workdir = workdir or tempfile.mkdtemp(prefix="axiom-test-")
+        self.workdir = workdir or tempfile.mkdtemp(prefix="toolmemo-test-")
         os.makedirs(self.workdir, exist_ok=True)
         self.config_path = write_config(cfg, self.workdir)
         self.log_path = os.path.join(self.workdir, "proxy.log")
@@ -136,7 +136,7 @@ class HttpProxy:
         self.url = f"http://127.0.0.1:{self.port}/mcp"
         self.base = f"http://127.0.0.1:{self.port}"
         self.env = base_env(**(env or {}))
-        self.launcher = launcher or [PY, "-m", "axiom.server"]
+        self.launcher = launcher or [PY, "-m", "toolmemo.server"]
         self.log_level = log_level
         self.health_token = health_token
         self.proc: Optional[subprocess.Popen] = None
@@ -210,9 +210,9 @@ class HttpUpstream:
         self.port = free_port()
         self.url = f"http://127.0.0.1:{self.port}/mcp"
         self.token = token
-        env = {"AXIOM_MOCK_LATENCY_SEC": str(latency)}
+        env = {"TOOLMEMO_MOCK_LATENCY_SEC": str(latency)}
         if token:
-            env["AXIOM_TEST_UPSTREAM_TOKEN"] = token
+            env["TOOLMEMO_TEST_UPSTREAM_TOKEN"] = token
         self.env = base_env(**env)
         self.proc: Optional[subprocess.Popen] = None
 
@@ -248,7 +248,7 @@ def stdio_proxy_params(config_path: str, env: Optional[Dict[str, str]] = None,
                        log_level: str = "warning") -> StdioServerParameters:
     return StdioServerParameters(
         command=PY,
-        args=["-m", "axiom.server", "--config", config_path, "--transport", "stdio", "--log-level", log_level],
+        args=["-m", "toolmemo.server", "--config", config_path, "--transport", "stdio", "--log-level", log_level],
         cwd=REPO,
         env=base_env(**(env or {})),
     )
@@ -297,10 +297,10 @@ async def counts(client: Client, prefix: str = "") -> Dict[str, int]:
 
 
 def cache_meta(result: Any) -> Optional[Dict[str, Any]]:
-    return (result.meta or {}).get("axiom/cache")
+    return (result.meta or {}).get("toolmemo/cache")
 
 
 def payload(result: Any) -> Any:
-    """The tool's structured result without Axiom's hit annotation."""
+    """The tool's structured result without toolmemo's hit annotation."""
     sc = result.structured_content or {}
     return sc.get("result", sc)

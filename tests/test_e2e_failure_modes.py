@@ -1,8 +1,8 @@
 """Failure modes through the running proxy process.
 
-* fail-open: tests/support/faulty_proxy.py runs the real `axiom.server.main` with storage /
+* fail-open: tests/support/faulty_proxy.py runs the real `toolmemo.server.main` with storage /
   embedding methods that raise while a fault file says so;
-* embedding model unavailable (and AXIOM_REQUIRE_MODEL=1);
+* embedding model unavailable (and TOOLMEMO_REQUIRE_MODEL=1);
 * an upstream that cannot start;
 * an upstream that dies mid-session (no reconnect is implemented).
 """
@@ -52,8 +52,8 @@ def faulty(request, tmp_path_factory):
     workdir = str(tmp_path_factory.mktemp(f"faulty-{request.param}"))
     fault_file = os.path.join(workdir, "faults")
     settings = {"admin_tools": True, "storage": request.param, "sqlite_path": os.path.join(workdir, "a.db")}
-    cfg = {"mcpServers": {"air": stdio_upstream(**default_tools())}, "axiom": settings}
-    p = HttpProxy(cfg, env={"AXIOM_TEST_FAULT_FILE": fault_file}, launcher=[PY, FAULTY_PROXY],
+    cfg = {"mcpServers": {"air": stdio_upstream(**default_tools())}, "toolmemo": settings}
+    p = HttpProxy(cfg, env={"TOOLMEMO_TEST_FAULT_FILE": fault_file}, launcher=[PY, FAULTY_PROXY],
                   workdir=workdir, log_level="warning").start()
     p.fault_file = fault_file
     yield p
@@ -85,7 +85,7 @@ async def test_cache_fault_still_returns_the_upstream_result(faulty, fault):
         await c.call_tool("browser_lookup", args2)
         r = await c.call_tool("browser_lookup", args2)
         assert cache_meta(r)["hit"]
-        st = (await c.call_tool("axiom_stats", {})).structured_content
+        st = (await c.call_tool("toolmemo_stats", {})).structured_content
         assert st["cache_errors"] >= 1
 
 
@@ -120,8 +120,8 @@ async def test_cache_fault_during_coalesced_batch_still_serves_every_caller(faul
 
 @pytest.fixture(scope="module")
 def no_model(tmp_path_factory):
-    cfg = {"mcpServers": {"air": stdio_upstream(**default_tools())}, "axiom": {"admin_tools": True}}
-    p = HttpProxy(cfg, env={"AXIOM_EMBEDDING_MODEL": "/nonexistent/axiom-test-model"},
+    cfg = {"mcpServers": {"air": stdio_upstream(**default_tools())}, "toolmemo": {"admin_tools": True}}
+    p = HttpProxy(cfg, env={"TOOLMEMO_EMBEDDING_MODEL": "/nonexistent/toolmemo-test-model"},
                   workdir=str(tmp_path_factory.mktemp("nomodel")), log_level="warning").start()
     yield p
     p.stop()
@@ -132,7 +132,7 @@ async def test_model_unavailable_logs_one_warning_and_reports_fallback(no_model)
         # Exercise the semantic path a few times; the warning must still appear once.
         for i in range(3):
             await c.call_tool("browser_lookup", {"site": "faa.gov", "location": f"x{i}{uid()}", "date": "2026-12-01", "query": "q"})
-        st = (await c.call_tool("axiom_stats", {})).structured_content
+        st = (await c.call_tool("toolmemo_stats", {})).structured_content
     assert st["embedding"]["backend"] == "fallback"
     assert "nonexistent" in (st["embedding"]["load_error"] or "")
     assert no_model.get_json("/health")["embedding_backend"] == "fallback"
@@ -157,25 +157,25 @@ async def test_model_unavailable_semantic_args_match_exactly(no_model):
 def _run_proxy_to_exit(cfg, env, timeout=60):
     path = write_config(cfg)
     return subprocess.run(
-        [PY, "-m", "axiom.server", "--config", path, "--transport", "http", "--port", "0", "--log-level", "warning"],
+        [PY, "-m", "toolmemo.server", "--config", path, "--transport", "http", "--port", "0", "--log-level", "warning"],
         cwd=REPO, env=base_env(**env), capture_output=True, text=True, timeout=timeout,
     )
 
 
 def test_require_model_makes_startup_fail_when_model_is_unavailable():
     cfg = {"mcpServers": {"air": stdio_upstream()}}
-    r = _run_proxy_to_exit(cfg, {"AXIOM_EMBEDDING_MODEL": "/nonexistent/axiom-test-model", "AXIOM_REQUIRE_MODEL": "1"})
+    r = _run_proxy_to_exit(cfg, {"TOOLMEMO_EMBEDDING_MODEL": "/nonexistent/toolmemo-test-model", "TOOLMEMO_REQUIRE_MODEL": "1"})
     assert r.returncode != 0
-    assert "AXIOM_REQUIRE_MODEL=1" in r.stderr and "failed to load" in r.stderr
+    assert "TOOLMEMO_REQUIRE_MODEL=1" in r.stderr and "failed to load" in r.stderr
 
 
 def test_upstream_that_cannot_start_gives_clear_startup_error():
-    cfg = {"mcpServers": {"broken": {"command": "/nonexistent/axiom-upstream-binary", "args": []}}}
+    cfg = {"mcpServers": {"broken": {"command": "/nonexistent/toolmemo-upstream-binary", "args": []}}}
     t0 = time.time()
-    r = _run_proxy_to_exit(cfg, {"AXIOM_EMBEDDING_MODEL": "/nonexistent/axiom-test-model"})
+    r = _run_proxy_to_exit(cfg, {"TOOLMEMO_EMBEDDING_MODEL": "/nonexistent/toolmemo-test-model"})
     assert r.returncode != 0
     assert time.time() - t0 < 60
-    assert "/nonexistent/axiom-upstream-binary" in r.stderr or "No such file" in r.stderr, r.stderr[-2000:]
+    assert "/nonexistent/toolmemo-upstream-binary" in r.stderr or "No such file" in r.stderr, r.stderr[-2000:]
 
 
 def test_invalid_config_is_rejected_with_a_clear_message():
@@ -192,7 +192,7 @@ def test_invalid_config_is_rejected_with_a_clear_message():
 @pytest.fixture
 def fragile(tmp_path_factory):
     cfg = {"mcpServers": {"air": stdio_upstream(flight_status={"cache": True}, echo_lookup={"cache": True})}}
-    p = HttpProxy(cfg, env={"AXIOM_EMBEDDING_MODEL": "/nonexistent/axiom-test-model"},
+    p = HttpProxy(cfg, env={"TOOLMEMO_EMBEDDING_MODEL": "/nonexistent/toolmemo-test-model"},
                   workdir=str(tmp_path_factory.mktemp("fragile")), log_level="warning").start()
     yield p
     p.stop()
@@ -246,7 +246,7 @@ async def test_hung_upstream_call_times_out_for_every_coalesced_caller_and_is_no
     # The upstream takes 2 s per call; the proxy gives up after 0.3 s.
     up = stdio_upstream(latency=2.0, flight_status={"cache": True})
     up["call_timeout_seconds"] = 0.3
-    p = HttpProxy({"mcpServers": {"air": up}}, env={"AXIOM_EMBEDDING_MODEL": "/nonexistent/axiom-test-model"},
+    p = HttpProxy({"mcpServers": {"air": up}}, env={"TOOLMEMO_EMBEDDING_MODEL": "/nonexistent/toolmemo-test-model"},
                   workdir=str(tmp_path_factory.mktemp("slow")), log_level="warning").start()
     try:
         args = {"flight": f"UA{uid()}", "date": "2026-12-01"}

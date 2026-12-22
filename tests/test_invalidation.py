@@ -1,18 +1,18 @@
 """Tests for tag-based invalidation (tombstoning)."""
 
 import pytest
-from axiom.cache import AxiomCache
-from axiom.models import (
+from toolmemo.cache import ToolMemoCache
+from toolmemo.models import (
     CacheInvalidateRequest,
     CacheLookupRequest,
     CacheWriteRequest,
 )
-from axiom.storage import InMemoryStorage
+from toolmemo.storage import InMemoryStorage
 
 
 def test_tag_invalidation():
     storage = InMemoryStorage()
-    cache = AxiomCache(storage=storage)
+    cache = ToolMemoCache(storage=storage)
 
     # 1. Write record 1 (FAA Boca Chica)
     w1 = cache.write(

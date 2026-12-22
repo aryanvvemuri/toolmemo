@@ -11,8 +11,8 @@ build/
 *.egg-info/
 .DS_Store
 .env
-axiom.db
+toolmemo.db
 .hf_cache/
-axiom.db-wal
-axiom.db-shm
+toolmemo.db-wal
+toolmemo.db-shm
 .playwright-mcp/

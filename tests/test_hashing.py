@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from axiom.compatibility import canonicalize_args, compute_arg_hash
+from toolmemo.compatibility import canonicalize_args, compute_arg_hash
 
 H = compute_arg_hash
 

@@ -2,10 +2,10 @@
 
 import time
 import pytest
-from axiom.cache import AxiomCache
-from axiom.config import get_ttl_for_request
-from axiom.models import CacheLookupRequest, CacheRecord, CacheWriteRequest
-from axiom.storage import InMemoryStorage
+from toolmemo.cache import ToolMemoCache
+from toolmemo.config import get_ttl_for_request
+from toolmemo.models import CacheLookupRequest, CacheRecord, CacheWriteRequest
+from toolmemo.storage import InMemoryStorage
 
 
 def test_ttl_policy_defaults():
@@ -21,7 +21,7 @@ def test_ttl_policy_defaults():
 
 def test_record_expiration():
     storage = InMemoryStorage()
-    cache = AxiomCache(storage=storage)
+    cache = ToolMemoCache(storage=storage)
 
     # Write a record with 1 second TTL
     write_res = cache.write(

@@ -1,4 +1,4 @@
-"""Streamlit Live Telemetry Dashboard for Axiom.
+"""Streamlit Live Telemetry Dashboard for toolmemo.
 
 Provides real-time visualization of cache hits, safe misses (specifically argument mismatches),
 invalidation events, real latency savings, and active memoized records.
@@ -10,19 +10,19 @@ import time
 import pandas as pd
 import streamlit as st
 
-from axiom.cache import AxiomCache
-from axiom.config import DEFAULT_SIMILARITY_THRESHOLD
-from axiom.models import (
+from toolmemo.cache import ToolMemoCache
+from toolmemo.config import DEFAULT_SIMILARITY_THRESHOLD
+from toolmemo.models import (
     CacheInvalidateRequest,
     CacheLookupRequest,
     CacheWriteRequest,
     EventType,
 )
-from axiom.telemetry import global_telemetry
+from toolmemo.telemetry import global_telemetry
 
 # Page configuration
 st.set_page_config(
-    page_title="Axiom | State-Aware Tool Memoization",
+    page_title="toolmemo | State-Aware Tool Memoization",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -76,18 +76,18 @@ st.markdown(
 )
 
 
-def get_axiom_cache():
+def get_toolmemo_cache():
     """Singleton cache reference stored in streamlit session state."""
-    if "axiom_cache" not in st.session_state:
-        st.session_state.axiom_cache = AxiomCache(telemetry=global_telemetry)
-    return st.session_state.axiom_cache
+    if "toolmemo_cache" not in st.session_state:
+        st.session_state.toolmemo_cache = ToolMemoCache(telemetry=global_telemetry)
+    return st.session_state.toolmemo_cache
 
 
-cache = get_axiom_cache()
+cache = get_toolmemo_cache()
 telemetry = global_telemetry
 
 # Sidebar
-st.sidebar.title("⚡ Axiom Control")
+st.sidebar.title("⚡ toolmemo Control")
 st.sidebar.markdown(
     "**State-Aware Tool Memoization Layer for AI Agents**\n\n"
     "> *Semantic similarity alone is not sufficient for cache correctness.*"
@@ -111,7 +111,7 @@ if st.sidebar.button("🧹 Clear Telemetry & Cache"):
 
 
 # Header & Thesis
-st.title("⚡ Axiom: State-Aware Tool Memoization")
+st.title("⚡ toolmemo: State-Aware Tool Memoization")
 st.caption(
     "Coordination layer for multi-agent tool execution reuse. Prevents unsafe reuse by pairing "
     "semantic candidate retrieval with strict canonical argument compatibility."
@@ -185,8 +185,8 @@ with right_col:
 
         if "argument_mismatch" in reasons and reasons["argument_mismatch"] > 0:
             st.success(
-                f"🛡️ **Safety Guardrail Active:** Axiom safely caught **{reasons['argument_mismatch']}** "
-                f"queries that had high semantic similarity but incompatible arguments (e.g. date mismatch)!"
+                f"🛡️ **Safety Guardrail Active:** toolmemo safely caught **{reasons['argument_mismatch']}** "
+                f"lookups whose structured arguments matched no cached entry (e.g. a different date)."
             )
     else:
         st.write("No misses recorded yet.")
@@ -216,7 +216,7 @@ st.markdown("---")
 
 # Interactive Workbench
 st.subheader("🧪 Interactive Cache Playground")
-st.caption("Simulate queries from different bots and observe how Axiom enforces state correctness.")
+st.caption("Simulate queries from different bots and observe how toolmemo enforces state correctness.")
 
 tab1, tab2, tab3 = st.tabs(["1. Cache Lookup", "2. Cache Write", "3. Invalidate Tags"])
 
@@ -245,7 +245,7 @@ with tab1:
         else:
             st.warning(f"⚠️ **SAFE MISS** (Reason: `{res.reason}`, Best Similarity Seen: `{res.best_similarity_seen}`)")
             if res.reason == "argument_mismatch":
-                st.info("💡 Semantic similarity was high, but canonical arguments differed (e.g. dates didn't match). Axiom prevented unsafe reuse!")
+                st.info("💡 No cached entry has these structured arguments (e.g. the dates differ), so similarity was not consulted.")
 
 with tab2:
     with st.form("write_form"):

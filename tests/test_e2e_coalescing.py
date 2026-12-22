@@ -1,6 +1,6 @@
 """Single-flight coalescing through the running proxy (HTTP, separate client sessions).
 
-Set AXIOM_TEST_REPEAT=N to run every test in this module N times (flake hunting).
+Set TOOLMEMO_TEST_REPEAT=N to run every test in this module N times (flake hunting).
 Every client call carries a read timeout so a hang fails the test instead of the suite.
 """
 
@@ -18,14 +18,14 @@ from mcp.shared.exceptions import MCPError
 
 from tests.support.procs import LATENCY, HttpProxy, cache_meta, connect, counts, default_tools, payload, stdio_upstream
 
-REPEAT = int(os.getenv("AXIOM_TEST_REPEAT", "1"))
+REPEAT = int(os.getenv("TOOLMEMO_TEST_REPEAT", "1"))
 N = 6
 CALL_TIMEOUT = 20.0
 
 
 @pytest.fixture(scope="module")
 def proxy(tmp_path_factory):
-    cfg = {"mcpServers": {"air": stdio_upstream(**default_tools())}, "axiom": {"admin_tools": True}}
+    cfg = {"mcpServers": {"air": stdio_upstream(**default_tools())}, "toolmemo": {"admin_tools": True}}
     p = HttpProxy(cfg, workdir=str(tmp_path_factory.mktemp("coalesce")), log_level="warning").start()
     yield p
     p.stop()

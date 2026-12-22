@@ -1,7 +1,7 @@
-"""End-to-end demo of the Axiom caching MCP proxy.
+"""End-to-end demo of the toolmemo caching MCP proxy.
 
 Every step goes through the official MCP client (`mcp.Client`) to the proxy process
-(`python -m axiom.server`), which forwards to a real upstream MCP server process
+(`python -m toolmemo.server`), which forwards to a real upstream MCP server process
 (`scripts/mock_upstream_server.py`, injected latency). Upstream execution counts are read
 from the upstream itself (its `get_execution_counts` tool, forwarded uncached), so
 "served from cache" and "one upstream execution" are checked, not assumed.
@@ -75,10 +75,10 @@ Q_C = "Find FAA restrictions around Boca Chica for September 5"
 
 async def run(latency: float, n_concurrent: int) -> None:
     cfg_path = write_config(make_config(latency))
-    log_path = os.path.join(os.path.dirname(cfg_path), "axiom-demo-proxy.log")
-    banner("Axiom caching MCP proxy - end-to-end demo")
+    log_path = os.path.join(os.path.dirname(cfg_path), "toolmemo-demo-proxy.log")
+    banner("toolmemo caching MCP proxy - end-to-end demo")
     print(f"  upstream: scripts/mock_upstream_server.py (real MCP server, injected latency {latency:g} s)")
-    print("  proxy:    python -m axiom.server --transport http  (separate process)")
+    print("  proxy:    python -m toolmemo.server --transport http  (separate process)")
     print("  agents:   official mcp.Client sessions, one per agent")
 
     async with http_proxy(cfg_path, log_path=log_path) as url:

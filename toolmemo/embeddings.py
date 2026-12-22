@@ -1,10 +1,10 @@
-"""Embedding generation and cosine similarity for Axiom.
+"""Embedding generation and cosine similarity for toolmemo.
 
 The similarity threshold was calibrated for the SentenceTransformers model
 (`scripts/calibrate_threshold.py`). If the model cannot be loaded, the engine says so
 loudly (one WARNING naming the cause), reports `backend == "fallback"`, and the cache
 degrades to *exact* matching of normalized semantic text instead of trusting an
-uncalibrated similarity score. Set `AXIOM_REQUIRE_MODEL=1` to fail hard instead.
+uncalibrated similarity score. Set `TOOLMEMO_REQUIRE_MODEL=1` to fail hard instead.
 """
 
 from __future__ import annotations
@@ -25,12 +25,13 @@ if os.path.exists(_local_hf):
     os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
-from axiom.config import DEFAULT_EMBEDDING_MODEL, EMBEDDING_CACHE_SIZE, REQUIRE_MODEL
+from toolmemo.config import DEFAULT_EMBEDDING_MODEL, EMBEDDING_CACHE_SIZE, REQUIRE_MODEL
 
 logger = logging.getLogger(__name__)
 
 BACKEND_MODEL = "model"
 BACKEND_FALLBACK = "fallback"
+BACKEND_NOT_LOADED = "not_loaded"
 
 
 class EmbeddingModelUnavailable(RuntimeError):
@@ -46,7 +47,7 @@ class EmbeddingEngine:
         cache_size: int = EMBEDDING_CACHE_SIZE,
         require_model: Optional[bool] = None,
     ):
-        self.model_name = model_name or os.getenv("AXIOM_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
+        self.model_name = model_name or os.getenv("TOOLMEMO_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
         self.cache_size = max(0, int(cache_size))
         self.require_model = REQUIRE_MODEL if require_model is None else require_model
         self._model = None
@@ -74,16 +75,18 @@ class EmbeddingEngine:
                 except Exception as e:  # noqa: BLE001 - any failure means "no model"
                     self._model = None
                     self._load_error = f"{type(e).__name__}: {e}"
+                    if isinstance(e, ModuleNotFoundError) and e.name == "sentence_transformers":
+                        self._load_error = "sentence-transformers is not installed; install toolmemo[semantic]"
                     if self.require_model:
                         self._load_attempted = True
                         raise EmbeddingModelUnavailable(
-                            f"AXIOM_REQUIRE_MODEL=1 and embedding model '{self.model_name}' failed to load: "
+                            f"TOOLMEMO_REQUIRE_MODEL=1 and embedding model '{self.model_name}' failed to load: "
                             f"{self._load_error}"
                         ) from e
                     logger.warning(
                         "Embedding model '%s' could not be loaded (%s). Semantic arguments will be matched "
                         "EXACTLY (after normalization) instead of by similarity; the calibrated threshold "
-                        "does not apply. Set AXIOM_REQUIRE_MODEL=1 to fail instead.",
+                        "does not apply. Set TOOLMEMO_REQUIRE_MODEL=1 to fail instead.",
                         self.model_name,
                         self._load_error,
                     )
@@ -102,12 +105,19 @@ class EmbeddingEngine:
         return BACKEND_MODEL if self.load() is not None else BACKEND_FALLBACK
 
     @property
+    def status(self) -> str:
+        """Like `backend`, but never triggers a load: 'not_loaded' until one has finished."""
+        if not self._load_attempted:
+            return BACKEND_NOT_LOADED
+        return BACKEND_MODEL if self._model is not None else BACKEND_FALLBACK
+
+    @property
     def load_error(self) -> Optional[str]:
         return self._load_error
 
     def info(self) -> dict:
         return {
-            "backend": self.backend,
+            "backend": self.status,
             "model_name": self.model_name,
             "load_error": self._load_error,
             "cache_entries": len(self._cache),

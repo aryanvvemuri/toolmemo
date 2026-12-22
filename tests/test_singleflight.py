@@ -2,9 +2,9 @@
 
 import asyncio
 import pytest
-from axiom.models import EventType
-from axiom.singleflight import SingleFlightGroup
-from axiom.telemetry import TelemetryLogger
+from toolmemo.models import EventType
+from toolmemo.singleflight import SingleFlightGroup
+from toolmemo.telemetry import TelemetryLogger
 
 
 @pytest.mark.asyncio

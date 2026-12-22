@@ -1,7 +1,7 @@
 """Shared helpers for the demo and benchmark: start the real proxy process in front of the
 real mock upstream MCP server, and talk to it with the official MCP client.
 
-Nothing here calls Axiom in-process: the proxy runs as `python -m axiom.server` in a
+Nothing here calls toolmemo in-process: the proxy runs as `python -m toolmemo.server` in a
 subprocess, the upstream runs as `scripts/mock_upstream_server.py` in a subprocess
 spawned by the proxy, and every call goes through `mcp.Client`.
 """
@@ -26,13 +26,13 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 MOCK_UPSTREAM = os.path.join(REPO, "scripts", "mock_upstream_server.py")
 
 
-def make_config(latency_sec: float, upstream_name: str = "airspace", **axiom_settings: Any) -> Dict[str, Any]:
+def make_config(latency_sec: float, upstream_name: str = "airspace", **toolmemo_settings: Any) -> Dict[str, Any]:
     return {
         "mcpServers": {
             upstream_name: {
                 "command": sys.executable,
                 "args": [MOCK_UPSTREAM],
-                "env": {"AXIOM_MOCK_LATENCY_SEC": str(latency_sec)},
+                "env": {"TOOLMEMO_MOCK_LATENCY_SEC": str(latency_sec)},
                 "tools": {
                     "browser_lookup": {
                         "cache": True,
@@ -47,12 +47,12 @@ def make_config(latency_sec: float, upstream_name: str = "airspace", **axiom_set
                 },
             }
         },
-        "axiom": {"similarity_threshold": 0.75, "storage": "memory", **axiom_settings},
+        "toolmemo": {"similarity_threshold": 0.75, "storage": "memory", **toolmemo_settings},
     }
 
 
 def write_config(cfg: Dict[str, Any]) -> str:
-    fd, path = tempfile.mkstemp(prefix="axiom-config-", suffix=".json")
+    fd, path = tempfile.mkstemp(prefix="toolmemo-config-", suffix=".json")
     with os.fdopen(fd, "w") as f:
         json.dump(cfg, f, indent=2)
     return path
@@ -72,11 +72,11 @@ def _proxy_env() -> Dict[str, str]:
 
 @contextlib.asynccontextmanager
 async def http_proxy(config_path: str, log_path: Optional[str] = None, startup_timeout: float = 120.0) -> AsyncIterator[str]:
-    """Run `python -m axiom.server --transport http` as a subprocess; yield its MCP URL."""
+    """Run `python -m toolmemo.server --transport http` as a subprocess; yield its MCP URL."""
     port = free_port()
     log = open(log_path or os.devnull, "w")
     proc = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "axiom.server", "--config", config_path, "--transport", "http",
+        sys.executable, "-m", "toolmemo.server", "--config", config_path, "--transport", "http",
         "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning",
         cwd=REPO, env=_proxy_env(), stdout=log, stderr=log,
     )
@@ -110,9 +110,9 @@ async def http_proxy(config_path: str, log_path: Optional[str] = None, startup_t
 def stdio_proxy_params(config_path: str) -> StdioServerParameters:
     return StdioServerParameters(
         command=sys.executable,
-        args=["-m", "axiom.server", "--config", config_path, "--transport", "stdio", "--log-level", "warning"],
+        args=["-m", "toolmemo.server", "--config", config_path, "--transport", "stdio", "--log-level", "warning"],
         cwd=REPO,
-        env={"PYTHONPATH": REPO, **{k: v for k, v in os.environ.items() if k.startswith(("HF_", "AXIOM_"))}},
+        env={"PYTHONPATH": REPO, **{k: v for k, v in os.environ.items() if k.startswith(("HF_", "TOOLMEMO_"))}},
     )
 
 
@@ -128,7 +128,7 @@ async def execution_counts(client: Client) -> Dict[str, int]:
 
 
 def cache_meta(result: Any) -> Optional[Dict[str, Any]]:
-    return (result.meta or {}).get("axiom/cache")
+    return (result.meta or {}).get("toolmemo/cache")
 
 
 async def timed_call(client: Client, tool: str, args: Dict[str, Any]):

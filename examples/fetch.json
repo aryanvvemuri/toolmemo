@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "fetch": {
+      "command": "uvx",
+      "args": ["mcp-server-fetch"],
+      "tools": {
+        "fetch": {"cache": true, "ttl_seconds": 300}
+      }
+    }
+  }
+}

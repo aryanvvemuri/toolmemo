@@ -1,11 +1,11 @@
-"""Mock upstream MCP server used by Axiom's demo, benchmark and tests.
+"""Mock upstream MCP server used by toolmemo's demo, benchmark and tests.
 
-This is a real MCP server built on the official `mcp` SDK, speaking stdio. Axiom
+This is a real MCP server built on the official `mcp` SDK, speaking stdio. toolmemo
 connects to it as an upstream exactly as it would to any third-party server.
 
 Tools:
   browser_lookup          slow, read-only lookup (site, location, date, query).
-                          Latency = AXIOM_MOCK_LATENCY_SEC (default 8.0 s).
+                          Latency = TOOLMEMO_MOCK_LATENCY_SEC (default 8.0 s).
                           Deterministic payload, plus the current notice for
                           (location, date) so invalidation is observable.
   flight_status           slow, read-only, exact args only (flight, date).
@@ -14,7 +14,7 @@ Tools:
   get_execution_counts    how many times each tool body actually ran in this process.
   reset_execution_counts  zero the counters.
 
-If AXIOM_MOCK_COUNTER_FILE is set, the counters are also written to that file
+If TOOLMEMO_MOCK_COUNTER_FILE is set, the counters are also written to that file
 (JSON) after every execution.
 """
 
@@ -30,10 +30,10 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-LATENCY_SEC = float(os.getenv("AXIOM_MOCK_LATENCY_SEC", "8.0"))
-COUNTER_FILE = os.getenv("AXIOM_MOCK_COUNTER_FILE")
+LATENCY_SEC = float(os.getenv("TOOLMEMO_MOCK_LATENCY_SEC", "8.0"))
+COUNTER_FILE = os.getenv("TOOLMEMO_MOCK_COUNTER_FILE")
 
-server = MCPServer("axiom-mock-upstream", version="1.0.0")
+server = MCPServer("toolmemo-mock-upstream", version="1.0.0")
 
 _counts: Counter = Counter()
 _notices: Dict[str, str] = {}

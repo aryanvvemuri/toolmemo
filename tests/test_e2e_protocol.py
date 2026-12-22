@@ -53,7 +53,7 @@ def uid() -> str:
 
 async def _four_operations(c: Client, ping: bool) -> None:
     assert c.protocol_version
-    assert c.server_info is None or c.server_info.name == "axiom"
+    assert c.server_info is None or c.server_info.name == "toolmemo"
     if ping:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -77,7 +77,7 @@ async def test_streamable_http_initialize_ping_list_and_call(http_proxy, mode):
 
 
 async def test_list_tools_matches_the_upstream_exactly(http_proxy):
-    direct = StdioServerParameters(command=PY, args=[TEST_UPSTREAM], cwd=REPO, env=base_env(AXIOM_MOCK_LATENCY_SEC="0"))
+    direct = StdioServerParameters(command=PY, args=[TEST_UPSTREAM], cwd=REPO, env=base_env(TOOLMEMO_MOCK_LATENCY_SEC="0"))
     async with Client(direct) as up, connect(http_proxy.url) as c:
         upstream_tools = {t.name: t for t in (await up.list_tools()).tools}
         proxied = {t.name: t for t in (await c.list_tools()).tools}
@@ -116,8 +116,8 @@ async def test_unknown_tool_returns_clean_error(http_proxy):
 async def test_admin_tools_are_hidden_and_refused_when_disabled(http_proxy):
     async with connect(http_proxy.url, read_timeout=30) as c:
         names = {t.name for t in (await c.list_tools()).tools}
-        assert not {"axiom_stats", "axiom_invalidate"} & names
-        r = await c.call_tool("axiom_invalidate", {"tags": ["x"]})
+        assert not {"toolmemo_stats", "toolmemo_invalidate"} & names
+        r = await c.call_tool("toolmemo_invalidate", {"tags": ["x"]})
         assert r.is_error and "Unknown tool" in r.content[0].text
 
 

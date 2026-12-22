@@ -1,4 +1,4 @@
-"""Storage backends for Axiom memoized tool executions.
+"""Storage backends for toolmemo memoized tool executions.
 
 Both backends index records on (domain, tool_name, arg_hash) so a lookup never scans
 unrelated records, support tag-based tombstoning, and support eviction: expired records
@@ -17,7 +17,7 @@ import time
 from collections import OrderedDict
 from typing import Dict, List, Optional, Set, Tuple
 
-from axiom.models import CacheRecord
+from toolmemo.models import CacheRecord
 
 
 def _norm_tags(tags: List[str]) -> Set[str]:
@@ -25,7 +25,7 @@ def _norm_tags(tags: List[str]) -> Set[str]:
 
 
 class StorageInterface:
-    """Interface for Axiom storage engines."""
+    """Interface for toolmemo storage engines."""
 
     def save_record(self, record: CacheRecord) -> str:
         raise NotImplementedError
@@ -202,7 +202,7 @@ _COLUMNS = (
 class SQLiteStorage(StorageInterface):
     """Durable SQLite storage: one persistent connection (WAL mode), indexed on arg_hash."""
 
-    def __init__(self, db_path: str = "axiom.db"):
+    def __init__(self, db_path: str = "toolmemo.db"):
         self.db_path = db_path
         self._lock = threading.RLock()
         self._conn: Optional[sqlite3.Connection] = sqlite3.connect(

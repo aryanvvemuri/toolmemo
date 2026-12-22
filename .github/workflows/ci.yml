@@ -1,4 +1,4 @@
-name: Axiom CI
+name: toolmemo CI
 
 on:
   push:
@@ -14,7 +14,7 @@ jobs:
       PYTHONPATH: .
       HF_HOME: ${{ github.workspace }}/.hf_cache
       # Fail instead of silently degrading if the embedding model cannot be loaded.
-      AXIOM_REQUIRE_MODEL: "1"
+      TOOLMEMO_REQUIRE_MODEL: "1"
 
     steps:
       - name: Check out repository
@@ -25,11 +25,12 @@ jobs:
         with:
           python-version: "3.10"
           cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -e ".[dev,semantic,dashboard]"
 
       - name: Cache SentenceTransformer model
         uses: actions/cache@v4
@@ -59,11 +60,11 @@ jobs:
       - name: Publish reports to job summary
         if: always()
         run: |
-          echo "## Axiom CI summary" >> $GITHUB_STEP_SUMMARY
+          echo "## toolmemo CI summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          if [ -f benchmark_report.md ]; then cat benchmark_report.md >> $GITHUB_STEP_SUMMARY; fi
+          if [ -f docs/benchmark_report.md ]; then cat docs/benchmark_report.md >> $GITHUB_STEP_SUMMARY; fi
           echo "" >> $GITHUB_STEP_SUMMARY
-          if [ -f calibration_report.md ]; then cat calibration_report.md >> $GITHUB_STEP_SUMMARY; fi
+          if [ -f docs/calibration_report.md ]; then cat docs/calibration_report.md >> $GITHUB_STEP_SUMMARY; fi
           echo "" >> $GITHUB_STEP_SUMMARY
           if [ -f demo_output.txt ]; then
             echo "## Demo output" >> $GITHUB_STEP_SUMMARY
@@ -72,6 +73,25 @@ jobs:
             echo '```' >> $GITHUB_STEP_SUMMARY
           fi
 
+  package:
+    # The lean install (no torch, no Streamlit) has to work on its own.
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Build the wheel and run the installed CLI
+        run: |
+          pip install build
+          python -m build --wheel
+          pip install dist/*.whl
+          cd /tmp && toolmemo --version
+          if pip show torch || pip show streamlit; then echo "lean install pulled in an extra"; exit 1; fi
+
   real-upstream:
     # Real page loads through the Playwright MCP server. Depends on the network and on
     # third-party sites, so it reports but never fails the build.
@@ -79,23 +99,24 @@ jobs:
     continue-on-error: true
     env:
       PYTHONPATH: .
-      AXIOM_PLAYWRIGHT_EXTRA_ARGS: "--no-sandbox"
+      TOOLMEMO_PLAYWRIGHT_EXTRA_ARGS: "--no-sandbox"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
           cache: "pip"
+          cache-dependency-path: pyproject.toml
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -e ".[dev,semantic,dashboard]"
       - name: Benchmark against Playwright MCP (real browser, real pages)
         run: python scripts/benchmark_real.py
       - name: Publish report to job summary
         if: always()
         run: |
-          if [ -f benchmark_real_report.md ]; then cat benchmark_real_report.md >> $GITHUB_STEP_SUMMARY; fi
+          if [ -f docs/benchmark_real_report.md ]; then cat docs/benchmark_real_report.md >> $GITHUB_STEP_SUMMARY; fi

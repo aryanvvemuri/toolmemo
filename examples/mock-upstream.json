@@ -3,7 +3,7 @@
     "airspace": {
       "command": "python",
       "args": ["scripts/mock_upstream_server.py"],
-      "env": {"AXIOM_MOCK_LATENCY_SEC": "8"},
+      "env": {"TOOLMEMO_MOCK_LATENCY_SEC": "8"},
       "cache_read_only": false,
       "scope": "shared",
       "tools": {
@@ -20,7 +20,7 @@
       }
     }
   },
-  "axiom": {
+  "toolmemo": {
     "similarity_threshold": 0.75,
     "storage": "memory",
     "max_records": 10000,

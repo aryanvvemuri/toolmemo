@@ -22,7 +22,7 @@ shares the same execution counter. Added tools:
                             while the call is still outstanding.
 
 Transports: stdio by default; `--http PORT` serves streamable HTTP on 127.0.0.1:PORT/mcp.
-If AXIOM_TEST_UPSTREAM_TOKEN is set (HTTP only), every request must carry
+If TOOLMEMO_TEST_UPSTREAM_TOKEN is set (HTTP only), every request must carry
 `Authorization: Bearer <token>`, so tests can prove the proxy sends configured headers.
 """
 
@@ -131,7 +131,7 @@ def _serve_http(port: int) -> None:
     from starlette.responses import JSONResponse
 
     app = server.streamable_http_app()
-    token = os.getenv("AXIOM_TEST_UPSTREAM_TOKEN")
+    token = os.getenv("TOOLMEMO_TEST_UPSTREAM_TOKEN")
 
     async def guarded(scope, receive, send):  # type: ignore[no-untyped-def]
         if token and scope["type"] == "http":

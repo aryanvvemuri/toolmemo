@@ -22,8 +22,8 @@ def proxy(request, tmp_path_factory):
     workdir = str(tmp_path_factory.mktemp(f"proxy-{request.param}"))
     settings = {"admin_tools": True, "storage": request.param}
     if request.param == "sqlite":
-        settings["sqlite_path"] = os.path.join(workdir, "axiom.db")
-    cfg = {"mcpServers": {"air": stdio_upstream(**default_tools())}, "axiom": settings}
+        settings["sqlite_path"] = os.path.join(workdir, "toolmemo.db")
+    cfg = {"mcpServers": {"air": stdio_upstream(**default_tools())}, "toolmemo": settings}
     p = HttpProxy(cfg, workdir=workdir).start()
     p.storage = request.param
     yield p
@@ -123,7 +123,7 @@ async def test_changed_id_arg_misses(proxy):
 
 
 async def _require_model(c):
-    st = await c.call_tool("axiom_stats", {})
+    st = await c.call_tool("toolmemo_stats", {})
     emb = st.structured_content["embedding"]
     if emb["backend"] != "model":
         pytest.skip(f"embedding model unavailable in the proxy: {emb.get('load_error')}")
@@ -361,9 +361,9 @@ async def test_hit_annotation_reports_match_and_age_only_on_hits(proxy):
 async def test_admin_stats_tool_reports_records_and_backend(proxy):
     async with connect(proxy.url) as c:
         names = {t.name for t in (await c.list_tools()).tools}
-        assert {"axiom_stats", "axiom_invalidate"} <= names
+        assert {"toolmemo_stats", "toolmemo_invalidate"} <= names
         await c.call_tool("echo_lookup", {"key": uid()})
-        st = await c.call_tool("axiom_stats", {})
+        st = await c.call_tool("toolmemo_stats", {})
         assert not st.is_error
         sc = st.structured_content
         assert sc["records"] >= 1
@@ -379,7 +379,7 @@ async def test_admin_invalidate_tool_tombstones_by_tag(proxy):
         before = await executions(c, "browser_lookup")
         await c.call_tool("browser_lookup", a)
         # Stored tags are rendered from canonical args (lower-case location, ISO date).
-        res = await c.call_tool("axiom_invalidate", {"tags": [f"airspace:{loc.lower()}:2026-12-01"]})
+        res = await c.call_tool("toolmemo_invalidate", {"tags": [f"airspace:{loc.lower()}:2026-12-01"]})
         assert not res.is_error and res.structured_content["purged_count"] == 1
         r = await c.call_tool("browser_lookup", a)
         assert cache_meta(r) is None
@@ -388,7 +388,7 @@ async def test_admin_invalidate_tool_tombstones_by_tag(proxy):
 
 async def test_admin_invalidate_rejects_malformed_arguments(proxy):
     async with connect(proxy.url) as c:
-        r = await c.call_tool("axiom_invalidate", {"tags": "not-a-list"})
+        r = await c.call_tool("toolmemo_invalidate", {"tags": "not-a-list"})
         assert r.is_error
 
 
@@ -400,9 +400,9 @@ async def test_admin_invalidate_rejects_malformed_arguments(proxy):
 async def test_sqlite_entries_survive_a_proxy_restart(tmp_path):
     db = str(tmp_path / "persist.db")
     cfg = {"mcpServers": {"air": stdio_upstream(**default_tools())},
-           "axiom": {"storage": "sqlite", "sqlite_path": db}}
+           "toolmemo": {"storage": "sqlite", "sqlite_path": db}}
     args = {"flight": f"UA{uid()}", "date": "2026-12-01"}
-    env = {"AXIOM_EMBEDDING_MODEL": "/nonexistent/axiom-test-model"}
+    env = {"TOOLMEMO_EMBEDDING_MODEL": "/nonexistent/toolmemo-test-model"}
     with HttpProxy(cfg, env=env, workdir=str(tmp_path / "a"), log_level="warning") as p1:
         async with connect(p1.url) as c:
             r1 = await c.call_tool("flight_status", args)

@@ -1,4 +1,4 @@
-"""Single-flight request coalescing for Axiom.
+"""Single-flight request coalescing for toolmemo.
 
 Concurrent callers asking for the same key share one execution. The work runs in its
 own task, so a caller that is cancelled (e.g. a client disconnecting) only stops
@@ -16,8 +16,8 @@ import logging
 import time
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
-from axiom.models import EventType
-from axiom.telemetry import TelemetryLogger, global_telemetry
+from toolmemo.models import EventType
+from toolmemo.telemetry import TelemetryLogger, global_telemetry
 
 logger = logging.getLogger(__name__)
 

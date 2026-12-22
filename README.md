@@ -1,172 +1,184 @@
-# Axiom: State-Aware Tool Memoization Layer for AI Agents
+# toolmemo
 
-[![CI](https://github.com/aryanvvemuri/State-Aware-Tool-Memoization-Layer-for-AI-Agents/actions/workflows/ci.yml/badge.svg)](https://github.com/aryanvvemuri/State-Aware-Tool-Memoization-Layer-for-AI-Agents/actions/workflows/ci.yml)
+[![CI](https://github.com/aryanvvemuri/toolmemo/actions/workflows/ci.yml/badge.svg)](https://github.com/aryanvvemuri/toolmemo/actions/workflows/ci.yml)
 
-Axiom is a **caching MCP proxy**. It sits between MCP clients (agents) and one or more upstream
-MCP servers, forwards their tools unchanged, and intercepts `tools/call` to:
+**A caching proxy for MCP servers that knows September 4 is not September 5.**
 
-- **serve repeated calls from cache**, keyed by a canonical hash of the exact arguments and
-  optionally widened by SentenceTransformers similarity on free-text arguments;
-- **coalesce concurrent identical calls** from any number of agents into one upstream execution;
-- **invalidate by tag** when a mutating tool succeeds;
-- **fail open**: any cache error forwards the call as if Axiom were not there.
+Agents repeat slow tool calls, and a semantic cache looks like the fix. But "restrictions for
+September 4" and "restrictions for September 5" are 0.98 similar, so a cache that trusts similarity
+answers today's question with yesterday's data. toolmemo reuses a result only when the structured
+arguments (dates, IDs, places) match exactly. Similarity only decides whether the free text is a
+paraphrase.
 
-Agents need no prompt changes or special tools: point the MCP client at Axiom instead of the
-upstream server.
+![Five concurrent calls become one upstream execution, a paraphrase hits the cache, and a query for a different date misses](docs/demo.gif)
 
-```text
-agents ── stdio / HTTP ──▶ Axiom ──▶ upstream MCP servers
-                            tools/list → forwarded
-                            tools/call → not cacheable → forward
-                                         cacheable → arg hash + cosine ≥ 0.75
-                                           hit  → cached result
-                                           miss → single-flight → upstream → store
-```
-
-## Why hash + semantic, not semantic alone
-
-Embedding similarity cannot tell "September 4" from "September 5" or `ch_12345` from `ch_99999`.
-Axiom only consults similarity among records whose argument hash is already identical, so a
-paraphrased query can match but a different date or ID never can.
-
-## Results
-
-Numbers are copied from the report files, which the scripts in this repo generate.
-
-**Calibration** (`calibration_report.md`; 20 equivalent, 20 near-miss and 20 unrelated hand-written pairs, `all-MiniLM-L6-v2`):
-
-| Metric at threshold 0.75 | Value |
-| :--- | ---: |
-| TPR on equivalent paraphrases | 90.0% |
-| FPR on unrelated pairs | 0.0% |
-| Near-miss false positives, naive semantic-only matching | 12/20 (60.0%) |
-| Near-miss false positives, hybrid (arg hash + semantic) | 0/20 (0.0%) |
-
-18 of the 20 near-miss pairs differ in a hashed argument; the other 2 have no structured
-arguments and fell below the threshold on similarity alone (0.705 and 0.742).
-
-**Mock upstream** (`benchmark_report.md`, macOS arm64). The upstream is a local mock MCP server
-with an injected 8 s delay standing in for a slow tool; it does not measure a real service.
-
-| Scenario | Samples | Median | p95 |
-| :--- | ---: | ---: | ---: |
-| Direct to upstream, no proxy | 3 | 8.01 s | 8.03 s |
-| Through proxy, cache miss | 3 | 8.01 s | 8.14 s |
-| Through proxy (HTTP), cache hit, exact-args tool | 50 | 2.2 ms | 3.4 ms |
-| Through proxy (HTTP), cache hit, paraphrased query (embedding cached) | 50 | 2.2 ms | 3.1 ms |
-| Through proxy (HTTP), cache hit, first-seen paraphrase (embedding computed) | 8 | 7.5 ms | 9.8 ms |
-| Through proxy (stdio), cache hit, exact-args tool | 50 | 0.8 ms | 1.0 ms |
-
-| Coalesced fan-out (separate client sessions, identical uncached call) | Wall time | Upstream executions |
-| :--- | ---: | ---: |
-| 5 concurrent sessions | 8.03 s | 1 |
-| 10 concurrent sessions | 8.04 s | 1 |
-
-A cache hit cuts the call from 8.01 s to 2.2 ms (~3,600x); coalescing keeps N simultaneous
-identical calls to one upstream execution.
-
-**Real upstream** (`benchmark_real_report.md`, macOS arm64). The same proxy in front of the
-Playwright MCP server: every upstream execution is a real headless-Chrome page load, with no
-injected delay.
-
-| Real page reads through Playwright MCP | Result |
-| :--- | ---: |
-| Uncached page read through proxy, median of 10 pages | 708.0 ms |
-| Cache hit, median of 10 pages (30 hits each) | 2.7 ms |
-| Speed-up of a hit over a miss (ratio of medians) | 264x |
-| 5 concurrent sessions, same uncached page: upstream page loads | 1 |
-| Scripted 4-agent workload, 40 page reads: page loads avoided | 32 of 40 (80%) |
-
-The speed-up is smaller than the mock's because a real page load takes about 0.7 s, not 8 s;
-hit latency is the same. The 80% reflects the scripted workload's overlap, not a recorded agent
-trace. The benchmark caches a self-contained read (open tab, load, return text, close) rather
-than `browser_navigate`, which changes browser state and is not safe to cache.
+<sub>Recorded from a real run against a mock upstream with a 3 s injected delay: `python scripts/demo_clip.py`.</sub>
 
 ## Quick start
 
-```bash
-git clone https://github.com/aryanvvemuri/State-Aware-Tool-Memoization-Layer-for-AI-Agents.git
-cd State-Aware-Tool-Memoization-Layer-for-AI-Agents
-python3.10 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-
-pytest tests/
-python scripts/run_demo.py --fast      # end-to-end demo through a real MCP client
-python scripts/calibrate_threshold.py  # writes calibration_report.md
-python scripts/benchmark.py            # writes benchmark_report.md
-python scripts/benchmark_real.py       # writes benchmark_real_report.md (needs Node, Chrome, network)
-```
-
-Run the proxy, then point your MCP client at it instead of the upstream:
+This puts a cache in front of the reference [fetch server](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch).
+It needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
-python -m axiom.server --config axiom.config.example.json                   # stdio
-python -m axiom.server --config axiom.config.example.json --transport http  # http://127.0.0.1:8000/mcp
+curl -o toolmemo.json https://raw.githubusercontent.com/aryanvvemuri/toolmemo/main/examples/fetch.json
+claude mcp add toolmemo -- uvx --from git+https://github.com/aryanvvemuri/toolmemo toolmemo --config "$PWD/toolmemo.json"
 ```
 
-## Configuration
-
-The config file is the usual `mcpServers` block plus a per-tool cache policy. Full example in
-`axiom.config.example.json`; all fields are documented in `axiom/proxy_config.py`.
+To use your own servers, move their entries from your client's `mcpServers` block into
+`toolmemo.json` and mark the tools that are safe to cache. **Nothing is cached until you say so.**
 
 ```json
 {
   "mcpServers": {
-    "airspace": {
-      "command": "python",
-      "args": ["scripts/mock_upstream_server.py"],
+    "fetch": {
+      "command": "uvx",
+      "args": ["mcp-server-fetch"],
       "tools": {
-        "browser_lookup": {
-          "cache": true, "ttl_seconds": 600,
-          "semantic_args": ["query"],
-          "normalize_args": ["site", "location", "date"],
-          "tags": ["airspace:{location}:{date}"]
-        },
-        "update_airspace_notice": {"invalidates": ["airspace:{location}:{date}"]}
+        "fetch": {"cache": true, "ttl_seconds": 300}
       }
     }
-  },
-  "axiom": {"similarity_threshold": 0.75, "storage": "memory"}
+  }
 }
 ```
 
-Upstreams use `command`/`args`/`env` (stdio) or `url`/`headers` (streamable HTTP). With several
-upstreams, tools are exposed as `<server>__<tool>`.
+### Other clients
 
-| Tool policy field | Meaning |
+Use the absolute path to your `toolmemo.json`.
+
+**Cursor** (`~/.cursor/mcp.json`), **Claude Code** (`.mcp.json`) and other clients that use `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "toolmemo": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/aryanvvemuri/toolmemo", "toolmemo", "--config", "/path/to/toolmemo.json"]
+    }
+  }
+}
+```
+
+**Codex** (`~/.codex/config.toml`) and **Grok Build** (`~/.grok/config.toml`):
+
+```toml
+[mcp_servers.toolmemo]
+command = "uvx"
+args = ["--from", "git+https://github.com/aryanvvemuri/toolmemo", "toolmemo", "--config", "/path/to/toolmemo.json"]
+startup_timeout_sec = 60  # the first run downloads packages
+```
+
+### Paraphrase matching
+
+Matching free text by meaning needs an embedding model, and therefore torch, so it is an extra.
+Without it, free text must match exactly, apart from case and spacing.
+
+```bash
+uvx --from "toolmemo[semantic] @ git+https://github.com/aryanvvemuri/toolmemo" toolmemo --config toolmemo.json
+```
+
+Then name the free-text arguments in the tool's policy. All the others must still match:
+
+```json
+"browser_lookup": {"cache": true, "ttl_seconds": 600, "semantic_args": ["query"]}
+```
+
+## Results
+
+| Measurement | Result |
+| :--- | ---: |
+| Real page read through Playwright MCP, uncached (median of 10 pages) | 840.2 ms |
+| The same reads served from cache | 3.0 ms |
+| 5 agents requesting the same uncached page at once | 1 page load |
+| Near-miss pairs wrongly matched by similarity alone | 12/20 (60.0%) |
+| Near-miss pairs wrongly matched by toolmemo | 0/20 (0.0%) |
+| Paraphrases recognized at threshold 0.75 | 90.0% of 20 |
+
+The matching figures come from 60 hand-written pairs: 20 paraphrases, 20 near-misses such as changed
+dates, IDs and entities, and 20 unrelated. The 0.75 threshold was chosen on those same pairs, so
+treat them as a calibration, not an independent benchmark.
+
+Reports: [real pages](docs/benchmark_real_report.md) · [mock upstream](docs/benchmark_report.md) ·
+[matching, with every near-miss pair](docs/calibration_report.md) · [startup and memory](docs/footprint_report.md).
+[Reproduce them](#development) with one command each.
+
+## How it works
+
+```text
+agents ── stdio / HTTP ──▶ toolmemo ──▶ your MCP servers
+                             │
+                             ├─ tool not marked cacheable ──▶ forward
+                             ├─ same arguments, fresh, text matches ──▶ cached result
+                             └─ otherwise ──▶ one upstream call, shared by all concurrent callers
+```
+
+- **TTLs** limit how long a result can be reused.
+- **Invalidation:** a write tool clears the entries it affects, by tag.
+- **Single-flight:** identical calls in progress share one execution.
+- **Fail-open:** if the cache breaks, calls go straight to the upstream.
+
+More in [how it works](docs/how-it-works.md) and the [configuration reference](docs/configuration.md).
+
+## Questions
+
+**Does it proxy my existing MCP servers?**
+Yes, any stdio or streamable HTTP server. Tools are forwarded with their schemas unchanged. Resources
+and prompts are not proxied yet.
+
+**Does coalescing work across agents?**
+Yes, when they share one toolmemo process. A stdio client starts its own process, so to share across
+agents run one HTTP server and point every client at `http://127.0.0.1:8000/mcp`:
+
+```bash
+uvx --from git+https://github.com/aryanvvemuri/toolmemo toolmemo --config toolmemo.json --transport http
+```
+
+Separate stdio processes can share cached results through SQLite (in WAL mode), but not calls in
+progress.
+
+**What does the embedding model cost?**
+Nothing unless a tool uses `semantic_args`. On an Apple silicon Mac, with packages already downloaded:
+
+| Configuration | Handshake done | First tool call done | Memory |
+| :--- | ---: | ---: | ---: |
+| Exact arguments only (model never loaded) | 0.6 s | 0.6 s | 82 MB |
+| With `semantic_args` (`all-MiniLM-L6-v2` loaded) | 0.6 s | 2.8 s | 606 MB |
+
+Over stdio the model loads in the background, so it doesn't delay the handshake. Over HTTP it loads
+once, before the server accepts connections.
+
+**How does it know a tool changed something?**
+You tell it. A write tool's `invalidates` tags clear matching entries after it succeeds; nothing is
+detected automatically. Changes made outside toolmemo stay invisible until the TTL expires, so
+choose TTLs you can live with.
+
+**Can it still return a wrong answer?**
+It is designed to prevent stale and false-positive hits, but it can't rule them out. If the detail
+that matters appears only in free text, only similarity protects you. Leave that argument out of
+`semantic_args`. See [what can go wrong](docs/how-it-works.md#what-can-go-wrong).
+
+## Development
+
+```bash
+git clone https://github.com/aryanvvemuri/toolmemo.git
+cd toolmemo
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev,semantic]"
+pytest
+```
+
+| Command | What it does |
 | :--- | :--- |
-| `cache` | `true` to cache. **Caching is off by default.** |
-| `ttl_seconds` | How long an entry stays fresh |
-| `semantic_args` | Free-text arguments matched by embedding similarity; all others must match exactly |
-| `normalize_args` | Arguments compared ignoring case, whitespace, URL form and date format (`["*"]` for all). Otherwise compared verbatim |
-| `tags` | Invalidation tags for stored entries; `{arg}` is filled from the call |
-| `invalidates` | Tags cleared after this (mutating) tool succeeds |
-| `scope` | `shared` (default): all callers share entries. `caller`: entries are per caller |
+| `python scripts/run_demo.py --fast` | Checks every behavior above end to end |
+| `python scripts/calibrate_threshold.py` | Reproduces the matching figures |
+| `python scripts/benchmark_real.py` | Times real pages; needs Node, Chrome and a network |
+| `python scripts/benchmark.py` | Times the mock upstream, with an injected 8 s delay |
+| `python scripts/measure_footprint.py` | Measures startup and memory |
 
-- **Read-only hints.** An upstream marked `"cache_read_only": true` has its `readOnlyHint` tools
-  cached automatically. Otherwise those tools are only logged as candidates.
-- **Caller identity** is the named token from `AXIOM_AUTH_TOKENS` if set, else the client's
-  self-declared `clientInfo.name`. Without named tokens, `caller` scope is not a security boundary.
-- **Stale writes.** A read still in flight when an invalidation runs is returned but not cached.
-- **Timeouts.** `call_timeout_seconds` (default 300) fails a hung upstream call for every
-  coalesced caller.
-- **Storage.** `memory` or `sqlite`, with TTL expiry and an LRU cap (`max_records`).
-- **Embedding model.** If `all-MiniLM-L6-v2` cannot load, Axiom warns, reports
-  `embedding_backend: "fallback"` and matches semantic arguments exactly. Set
-  `AXIOM_REQUIRE_MODEL=1` to refuse to start instead.
+There is also a Streamlit playground for trying lookups by hand. It uses its own in-process cache and
+does not show a running proxy: `pip install -e ".[dashboard,semantic]"`, then `streamlit run dashboard/app.py`.
 
-## Security
+Found a call that hits when it should miss?
+[Open an issue](https://github.com/aryanvvemuri/toolmemo/issues) with the two calls. Those are the most
+useful reports.
 
-- HTTP mode binds `127.0.0.1` by default and sends no CORS headers.
-- Binding a non-loopback address requires `AXIOM_AUTH_TOKEN` or
-  `AXIOM_AUTH_TOKENS="alice=tok1,bob=tok2"`; every HTTP request then needs
-  `Authorization: Bearer <token>`.
-- No HTTP endpoint writes to or invalidates the cache; `/health`, `/stats` and `/telemetry` are
-  read-only.
-
-## Limitations
-
-- An upstream that dies is not reconnected; `/health` reports it and calls fail until restart.
-- Resources, prompts and `tools/list_changed` notifications are not proxied.
-- Coalescing is per process, and only for calls whose normalized free-text is identical.
-- Cache only calls whose result depends on nothing but their arguments.
+MIT licensed.
